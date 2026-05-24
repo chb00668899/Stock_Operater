@@ -7,7 +7,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Quick Qml Sql Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Core Quick Qml Sql Widgets QuickControls2)
 find_package(SQLite3 REQUIRED)
 
 add_subdirectory(src)

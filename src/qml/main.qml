@@ -76,7 +76,7 @@ ApplicationWindow {
                 highlighted: true
                 enabled: appController.blindMode
                 onClicked: appController.advance()
-                Shortcut { sequence: "Space"; onTriggered: appController.advance() }
+                Shortcut { sequence: "Space"; onActivated: appController.advance() }
             }
         }
     }

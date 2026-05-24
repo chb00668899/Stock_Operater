@@ -12,8 +12,12 @@
 void log(const QString& msg) {
     QFile f(QCoreApplication::applicationDirPath() + "/startup.log");
     f.open(QIODevice::Append | QIODevice::Text);
-    QTextStream(&f) << QDateTime::currentDateTime().toString("hh:mm:ss.zzz")
-                     << " " << msg << "\n";
+    QTextStream ts(&f);
+    ts << QDateTime::currentDateTime().toString("hh:mm:ss.zzz")
+       << " " << msg << "\n";
+    ts.flush();
+    f.flush();
+    f.close();
 }
 
 int main(int argc, char *argv[]) {
@@ -24,8 +28,9 @@ int main(int argc, char *argv[]) {
     QString qmlPath = QCoreApplication::applicationDirPath() + "/qml/main.qml";
     log("qml path: " + qmlPath + " exists=" + (QFileInfo::exists(qmlPath) ? "true" : "false"));
 
+    log("step 3: creating AppController...");
     AppController controller;
-    log("controller created, calling initialize...");
+    log("step 4: AppController constructed, calling init...");
     if (!controller.initialize()) {
         log("FATAL: controller init failed");
         return -1;

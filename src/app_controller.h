@@ -92,6 +92,7 @@ private:
     std::unique_ptr<TradingEngine> m_engine;
     std::unique_ptr<TrainingSession> m_session;
     KLinePainter* m_painter = nullptr;
+    std::vector<int> m_activeMAPeriods = {5, 10, 20, 60, 250};
     std::shared_ptr<MA> m_ma;
     std::shared_ptr<TechnicalIndicator> m_currentIndicator;
     std::string m_activeAccountId;
@@ -99,7 +100,6 @@ private:
     bool m_blindMode = true;
     std::vector<TradeRecord> m_recentTrades;
     int m_pendingLots = 0;
-    std::vector<int> m_activeMAPeriods = {5, 10, 20, 60, 250};
 
     void updateState();
     void refreshPainterData();

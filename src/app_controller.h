@@ -15,7 +15,6 @@
 
 class AppController : public QObject {
     Q_OBJECT
-    // Account state properties
     Q_PROPERTY(QString activeAccountId READ activeAccountId NOTIFY accountChanged)
     Q_PROPERTY(int holdings READ holdings NOTIFY stateChanged)
     Q_PROPERTY(double availableCash READ availableCash NOTIFY stateChanged)

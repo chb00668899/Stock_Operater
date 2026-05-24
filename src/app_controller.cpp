@@ -1,4 +1,6 @@
 #include "app_controller.h"
+#include <QCoreApplication>
+#include <QDir>
 #include "indicator/kdj.h"
 #include "indicator/rsi.h"
 #include "indicator/wr.h"
@@ -8,13 +10,17 @@
 
 AppController::AppController(QObject* parent)
     : QObject(parent)
-    , m_db("data/accounts.db")
+    , m_db(QCoreApplication::applicationDirPath().toStdString() + "/data/accounts.db")
     , m_cache(200)
     , m_engine(std::make_unique<TradingEngine>())
     , m_ma(std::make_shared<MA>(m_activeMAPeriods))
     , m_currentIndicator(std::make_shared<MACD>()) {}
 
 bool AppController::initialize() {
+    QDir().mkpath(QCoreApplication::applicationDirPath() + "/data");
+    // Load config, fall back to defaults if file doesn't exist
+    std::string configPath = QCoreApplication::applicationDirPath().toStdString() + "/config.json";
+    m_config = AppConfig::load(configPath);
     if (!m_db.open()) {
         emit errorOccurred("数据库初始化失败");
         return false;

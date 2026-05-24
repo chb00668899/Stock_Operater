@@ -2,6 +2,8 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QtQuickControls2/QQuickStyle>
+#include <QMessageBox>
+#include <QFileInfo>
 #include <QDebug>
 #include "app_controller.h"
 
@@ -9,9 +11,21 @@ int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
     QQuickStyle::setStyle("Fusion");
 
+    // Debug: confirm process started
+    QString qmlPath = QCoreApplication::applicationDirPath() + "/qml/main.qml";
+    bool qmlExists = QFileInfo::exists(qmlPath);
+    qDebug() << "QML path:" << qmlPath << "exists:" << qmlExists;
+
+    if (!qmlExists) {
+        QMessageBox::critical(nullptr, "Error",
+            "QML file not found:\n" + qmlPath);
+        return -1;
+    }
+
     AppController controller;
     if (!controller.initialize()) {
-        qCritical() << "AppController initialization failed";
+        QMessageBox::critical(nullptr, "Error",
+            "AppController initialization failed.\nCheck TDX data path in config.json");
         return -1;
     }
 
@@ -25,28 +39,12 @@ int main(int argc, char *argv[]) {
     qmlRegisterType<KLinePainter>("StockTrainer", 1, 0, "KLinePainter");
     engine.rootContext()->setContextProperty("klinePainter", controller.painter());
 
-    // Load QML from local filesystem (more reliable for development)
-    const QUrl url = QUrl::fromLocalFile(
-        QCoreApplication::applicationDirPath() + "/qml/main.qml");
-
-    QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
-        &app, [url](QObject *obj, const QUrl &objUrl) {
-            if (!obj && url == objUrl) {
-                qCritical() << "Failed to load QML:" << url;
-                QCoreApplication::exit(-1);
-            }
-        }, Qt::QueuedConnection);
-
-    QObject::connect(&engine, &QQmlApplicationEngine::warnings,
-        &app, [](const QList<QQmlError>& warnings) {
-            for (const auto& w : warnings)
-                qWarning() << "QML Warning:" << w.toString();
-        });
-
+    const QUrl url = QUrl::fromLocalFile(qmlPath);
     engine.load(url);
 
     if (engine.rootObjects().isEmpty()) {
-        qCritical() << "No root objects created - QML load failed";
+        QMessageBox::critical(nullptr, "QML Load Error",
+            "Failed to load QML.\nPath: " + qmlPath);
         return -1;
     }
 

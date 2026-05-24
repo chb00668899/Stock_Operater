@@ -57,8 +57,6 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("tradePanel", &controller);
     engine.rootContext()->setContextProperty("accountManager", &controller);
     engine.rootContext()->setContextProperty("trainingSession", &controller);
-    engine.rootContext()->setContextProperty("config", &controller);
-
     qmlRegisterType<KLinePainter>("StockTrainer", 1, 0, "KLinePainter");
     engine.rootContext()->setContextProperty("klinePainter", controller.painter());
     log("loading QML...");

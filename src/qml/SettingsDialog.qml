@@ -16,7 +16,7 @@ Dialog {
             RowLayout {
                 TextField {
                     id: tdxPathInput; Layout.fillWidth: true
-                    text: typeof config !== 'undefined' ? config.tdxDataPath : "F:/new_tdx"
+                    text: "F:/new_tdx"
                 }
             }
         }
@@ -24,7 +24,7 @@ Dialog {
         GroupBox { title: "默认训练天数"
             Layout.fillWidth: true
             SpinBox { id: trainingDaysSpin; from: 1; to: 1000;
-                value: typeof config !== 'undefined' ? config.trainingDays : 60 }
+                value: 60 }
         }
 
         GroupBox { title: "股票筛选"

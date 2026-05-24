@@ -93,7 +93,7 @@ ApplicationWindow {
             SpinBox {
                 id: trainingDaysInput
                 from: 1; to: 1000
-                value: typeof config !== 'undefined' ? config.trainingDays : 60
+                value: 60
             }
             RowLayout {
                 Button {

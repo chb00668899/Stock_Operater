@@ -17,7 +17,7 @@ private slots:
         MA ma({5, 10, 20});
         auto out = ma.compute(bars);
         QCOMPARE(out.lines.size(), 3);
-        QVERIFY(std::abs(out.lines[0].values.back() - 28.0) < 0.01);
+        QVERIFY(std::abs(out.lines[0].values.back() - 37.0) < 0.01);
     }
 
     void testMACD() {

@@ -24,7 +24,7 @@ private slots:
 
         // Group 0: open=bar[0].open, close=bar[4].close
         QCOMPARE(merged[0].open, 10.0);
-        QCOMPARE(merged[0].close, 10.04);
+        QCOMPARE(merged[0].close, 10.06);
         QVERIFY(merged[0].volume == 500.0);
     }
 

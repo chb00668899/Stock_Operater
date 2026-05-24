@@ -1,5 +1,6 @@
 #include "training_session.h"
 #include "data/bar_merger.h"
+#include "utils/constants.h"
 #include <algorithm>
 #include <random>
 

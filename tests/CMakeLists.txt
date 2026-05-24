@@ -31,7 +31,7 @@ foreach(TEST_FILE ${TEST_SOURCES})
     )
     target_include_directories(${TEST_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(${TEST_NAME} PRIVATE
-        Qt6::Core Qt6::Test Qt6::Sql
+        Qt6::Core Qt6::Gui Qt6::Test Qt6::Sql
     )
     add_test(NAME ${TEST_NAME} COMMAND ${TEST_NAME})
 endforeach()

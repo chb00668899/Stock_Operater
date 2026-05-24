@@ -1,8 +1,6 @@
 #include "tdx_minute_reader.h"
-#include <fcntl.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <fstream>
+#include <vector>
 #include <cstring>
 
 TdxMinuteReader::TdxMinuteReader(const std::string& tdxDataPath)
@@ -29,27 +27,22 @@ KLineBar TdxMinuteReader::parseMinuteRecord(const uint8_t* data) {
 
 std::vector<KLineBar> TdxMinuteReader::readMinuteFile(
     const std::string& filePath) const {
-    int fd = open(filePath.c_str(), O_RDONLY);
-    if (fd == -1) return {};
+    std::ifstream file(filePath, std::ios::binary | std::ios::ate);
+    if (!file.is_open()) return {};
 
-    struct stat st;
-    fstat(fd, &st);
-    size_t fileSize = st.st_size;
-    size_t recordCount = fileSize / 32;
+    std::streamsize fileSize = file.tellg();
+    file.seekg(0, std::ios::beg);
 
-    void* mapped = mmap(nullptr, fileSize, PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
-    if (mapped == MAP_FAILED) return {};
+    size_t recordCount = static_cast<size_t>(fileSize) / 32;
+    std::vector<uint8_t> buffer(static_cast<size_t>(fileSize));
+    if (!file.read(reinterpret_cast<char*>(buffer.data()), fileSize))
+        return {};
 
     std::vector<KLineBar> result;
     result.reserve(recordCount);
-
-    auto* data = static_cast<const uint8_t*>(mapped);
     for (size_t i = 0; i < recordCount; ++i) {
-        result.push_back(parseMinuteRecord(data + i * 32));
+        result.push_back(parseMinuteRecord(buffer.data() + i * 32));
     }
-
-    munmap(mapped, fileSize);
     return result;
 }
 

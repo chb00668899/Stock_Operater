@@ -33,10 +33,10 @@ qt_add_qml_module(StockTrainer
     URI StockTrainer
     VERSION 1.0
     QML_FILES
-        ../assets/qml/main.qml
-        ../assets/qml/KLineView.qml
-        ../assets/qml/TradePanel.qml
-        ../assets/qml/AccountManager.qml
-        ../assets/qml/StatisticsView.qml
-        ../assets/qml/SettingsDialog.qml
+        qml/main.qml
+        qml/KLineView.qml
+        qml/TradePanel.qml
+        qml/AccountManager.qml
+        qml/StatisticsView.qml
+        qml/SettingsDialog.qml
 )

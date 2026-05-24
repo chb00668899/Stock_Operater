@@ -22,7 +22,7 @@ int main(int argc, char *argv[]) {
     qmlRegisterType<KLinePainter>("StockTrainer", 1, 0, "KLinePainter");
     engine.rootContext()->setContextProperty("klinePainter", controller.painter());
 
-    const QUrl url("qrc:/StockTrainer/assets/qml/main.qml");
+    const QUrl url("qrc:/StockTrainer/main.qml");
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
         &app, [url](QObject *obj, const QUrl &objUrl) {
             if (!obj && url == objUrl)

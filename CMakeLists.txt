@@ -7,7 +7,11 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Quick Qml Sql Widgets QuickControls2)
+if(POLICY CMP0194)
+  cmake_policy(SET CMP0194 NEW)
+endif()
+
+find_package(Qt6 REQUIRED COMPONENTS Core Quick Qml Sql Widgets QuickControls2 Test)
 
 add_subdirectory(src)
 add_subdirectory(tests)

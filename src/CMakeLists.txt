@@ -1,3 +1,5 @@
+qt_policy(SET QTP0001 NEW)
+
 qt_add_executable(StockTrainer
     main.cpp
     app_controller.cpp

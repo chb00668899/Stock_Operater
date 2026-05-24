@@ -1,4 +1,5 @@
 #include "kline_painter.h"
+#include <QPainterPath>
 #include <algorithm>
 #include <cmath>
 

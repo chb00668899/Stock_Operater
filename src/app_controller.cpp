@@ -278,7 +278,7 @@ QString AppController::revealInfo() const {
     return QString::fromStdString(m_session->revealStock());
 }
 
-QVariantList AppController::accountList() const {
+QVariantList AppController::accountList() {
     QVariantList list;
     auto q = m_db.listAccounts();
     while (q.next()) {
@@ -295,7 +295,7 @@ QVariantList AppController::accountList() const {
     return list;
 }
 
-QVariantList AppController::recentTrades() const {
+QVariantList AppController::recentTrades() {
     QVariantList list;
     for (const auto& t : m_recentTrades) {
         QVariantMap item;

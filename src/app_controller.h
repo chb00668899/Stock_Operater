@@ -51,8 +51,8 @@ public:
     int elapsedDays() const;
     int totalDays() const;
     QString revealInfo() const;
-    QVariantList accountList() const;
-    QVariantList recentTrades() const;
+    QVariantList accountList();
+    QVariantList recentTrades();
 
     // QML invokable methods
     Q_INVOKABLE void startTraining(int days);
@@ -90,7 +90,6 @@ private:
     KLineCache m_cache;
     std::unique_ptr<AccountManager> m_accountMgr;
     std::unique_ptr<TradingEngine> m_engine;
-    std::unique_ptr<TrainingSession> m_session;
     std::unique_ptr<TrainingSession> m_session;
     KLinePainter* m_painter = nullptr;
     std::shared_ptr<MA> m_ma;

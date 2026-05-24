@@ -29,6 +29,22 @@ target_link_libraries(StockTrainer PRIVATE
     Qt6::Core Qt6::Quick Qt6::Qml Qt6::Sql Qt6::Widgets Qt6::QuickControls2
 )
 
+# Post-build: copy QML files, config, qt.conf, and run.bat to output directory
+add_custom_command(TARGET StockTrainer POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/qt.conf"
+        "$<TARGET_FILE_DIR:StockTrainer>/qt.conf"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/config.json"
+        "$<TARGET_FILE_DIR:StockTrainer>/config.json"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/qml"
+        "$<TARGET_FILE_DIR:StockTrainer>/qml"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/run.bat.in"
+        "$<TARGET_FILE_DIR:StockTrainer>/run.bat"
+)
+
 qt_add_qml_module(StockTrainer
     URI StockTrainer
     VERSION 1.0

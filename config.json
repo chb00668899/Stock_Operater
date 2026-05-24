@@ -1,0 +1,12 @@
+{
+    "tdx_data_path": "F:/new_tdx",
+    "training_days": 60,
+    "selected_ma_periods": [5, 10, 20, 60, 250],
+    "exclude_st": true,
+    "exclude_delisted": true,
+    "exclude_bj": true,
+    "exclude_funds": true,
+    "commission_rate": 0.00025,
+    "stamp_tax_rate": 0.001,
+    "default_period": "daily"
+}

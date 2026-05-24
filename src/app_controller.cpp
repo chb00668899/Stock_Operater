@@ -28,10 +28,6 @@ bool AppController::initialize() {
         m_activeAccountId = q.value("id").toString().toStdString();
     }
 
-    m_painter = std::make_unique<KLinePainter>();
-    m_painter->setMA(m_ma);
-    m_painter->setSubIndicator(m_currentIndicator);
-
     updateState();
     emit accountsChanged();
     return true;
@@ -169,6 +165,17 @@ void AppController::refreshPainterData() {
     if (!m_session || !m_painter) return;
     m_painter->setData(m_session->getVisibleBars());
     m_painter->update();
+}
+
+void AppController::bindPainter(KLinePainter* painter) {
+    m_painter = painter;
+    if (m_painter) {
+        m_painter->setMA(m_ma);
+        m_painter->setSubIndicator(m_currentIndicator);
+        m_painter->setBlindMode(m_blindMode);
+        if (m_session)
+            m_painter->setData(m_session->getVisibleBars());
+    }
 }
 
 void AppController::createAccount(const QString& name, const QString& desc) {

@@ -30,6 +30,7 @@ Item {
             id: klinePainter
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Component.onCompleted: appController.bindPainter(klinePainter)
         }
 
         // Indicator selector

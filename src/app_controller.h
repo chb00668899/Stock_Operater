@@ -10,6 +10,7 @@
 #include "data/kline_cache.h"
 #include "indicator/ma.h"
 #include "indicator/macd.h"
+#include "renderer/kline_painter.h"
 #include "utils/config.h"
 
 class AppController : public QObject {
@@ -68,9 +69,10 @@ public:
     Q_INVOKABLE void selectIndicator(const QString& name);
     Q_INVOKABLE QVariantMap getStats(const QString& accountId);
     Q_INVOKABLE void saveConfig();
+    Q_INVOKABLE void bindPainter(KLinePainter* painter);
 
     // Access to painter for QML binding
-    KLinePainter* painter() { return m_painter.get(); }
+    KLinePainter* painter() { return m_painter; }
 
 signals:
     void accountChanged();
@@ -89,7 +91,8 @@ private:
     std::unique_ptr<AccountManager> m_accountMgr;
     std::unique_ptr<TradingEngine> m_engine;
     std::unique_ptr<TrainingSession> m_session;
-    std::unique_ptr<KLinePainter> m_painter;
+    std::unique_ptr<TrainingSession> m_session;
+    KLinePainter* m_painter = nullptr;
     std::shared_ptr<MA> m_ma;
     std::shared_ptr<TechnicalIndicator> m_currentIndicator;
     std::string m_activeAccountId;

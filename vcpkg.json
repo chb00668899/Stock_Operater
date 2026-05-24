@@ -1,0 +1,10 @@
+{
+    "name": "stock-trainer",
+    "version": "0.1.0",
+    "dependencies": [
+        "qtbase",
+        "qtdeclarative",
+        "qtsql",
+        "qt5compat"
+    ]
+}

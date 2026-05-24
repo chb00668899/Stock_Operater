@@ -4,30 +4,33 @@
 #include <QtQuickControls2/QQuickStyle>
 #include <QMessageBox>
 #include <QFileInfo>
-#include <QDebug>
+#include <QFile>
+#include <QTextStream>
+#include <QDateTime>
 #include "app_controller.h"
+
+void log(const QString& msg) {
+    QFile f(QCoreApplication::applicationDirPath() + "/startup.log");
+    f.open(QIODevice::Append | QIODevice::Text);
+    QTextStream(&f) << QDateTime::currentDateTime().toString("hh:mm:ss.zzz")
+                     << " " << msg << "\n";
+}
 
 int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
     QQuickStyle::setStyle("Fusion");
+    log("app started");
 
-    // Debug: confirm process started
     QString qmlPath = QCoreApplication::applicationDirPath() + "/qml/main.qml";
-    bool qmlExists = QFileInfo::exists(qmlPath);
-    qDebug() << "QML path:" << qmlPath << "exists:" << qmlExists;
-
-    if (!qmlExists) {
-        QMessageBox::critical(nullptr, "Error",
-            "QML file not found:\n" + qmlPath);
-        return -1;
-    }
+    log("qml path: " + qmlPath + " exists=" + (QFileInfo::exists(qmlPath) ? "true" : "false"));
 
     AppController controller;
+    log("controller created, calling initialize...");
     if (!controller.initialize()) {
-        QMessageBox::critical(nullptr, "Error",
-            "AppController initialization failed.\nCheck TDX data path in config.json");
+        log("FATAL: controller init failed");
         return -1;
     }
+    log("controller initialized ok");
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("appController", &controller);
@@ -38,15 +41,16 @@ int main(int argc, char *argv[]) {
 
     qmlRegisterType<KLinePainter>("StockTrainer", 1, 0, "KLinePainter");
     engine.rootContext()->setContextProperty("klinePainter", controller.painter());
+    log("qml context properties set, loading...");
 
-    const QUrl url = QUrl::fromLocalFile(qmlPath);
-    engine.load(url);
+    engine.load(QUrl::fromLocalFile(qmlPath));
+    log("qml load returned, rootObjects count=" + QString::number(engine.rootObjects().size()));
 
     if (engine.rootObjects().isEmpty()) {
-        QMessageBox::critical(nullptr, "QML Load Error",
-            "Failed to load QML.\nPath: " + qmlPath);
+        log("FATAL: no root objects");
         return -1;
     }
 
+    log("entering event loop");
     return app.exec();
 }

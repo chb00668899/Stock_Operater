@@ -25,7 +25,10 @@ int main(int argc, char *argv[]) {
     qmlRegisterType<KLinePainter>("StockTrainer", 1, 0, "KLinePainter");
     engine.rootContext()->setContextProperty("klinePainter", controller.painter());
 
-    const QUrl url("qrc:/StockTrainer/qml/main.qml");
+    // Load QML from local filesystem (more reliable for development)
+    const QUrl url = QUrl::fromLocalFile(
+        QCoreApplication::applicationDirPath() + "/qml/main.qml");
+
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
         &app, [url](QObject *obj, const QUrl &objUrl) {
             if (!obj && url == objUrl) {

@@ -64,7 +64,9 @@ int KLinePainter::visibleStart() const {
     return start;
 }
 int KLinePainter::visibleCount() const {
-    int maxFit = static_cast<int>(width() / (m_candleWidth + m_candleSpacing));
+    int drawArea = static_cast<int>(width()) - 40;  // account for left price axis
+    if (drawArea < 100) drawArea = 100;
+    int maxFit = static_cast<int>(drawArea / (m_candleWidth + m_candleSpacing));
     if (maxFit < 10) maxFit = 10;
     return std::min(m_visibleCount, maxFit);
 }

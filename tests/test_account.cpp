@@ -38,7 +38,7 @@ private slots:
         buyResult.record.stockCode = "600001";
         buyResult.record.period = KLinePeriod::DAILY;
 
-        bool ok = mgr.updateAfterTrade(id, buyResult, TradeDirection::BUY);
+        bool ok = mgr.updateAfterTrade(id, buyResult, TradeDirection::BUY, 0);
         QVERIFY(ok);
 
         AccountState state;
@@ -63,7 +63,7 @@ private slots:
         buy.record.stampTax = 0.0;
         buy.record.stockCode = "600001";
         buy.record.period = KLinePeriod::DAILY;
-        mgr.updateAfterTrade(id, buy, TradeDirection::BUY);
+        mgr.updateAfterTrade(id, buy, TradeDirection::BUY, 0);
 
         // Sell (profitable)
         TradeResult sell;
@@ -75,7 +75,7 @@ private slots:
         sell.record.stampTax = 12.0;
         sell.record.stockCode = "600001";
         sell.record.period = KLinePeriod::DAILY;
-        mgr.updateAfterTrade(id, sell, TradeDirection::SELL);
+        mgr.updateAfterTrade(id, sell, TradeDirection::SELL, 1);
 
         auto stats = mgr.computeStats(id);
         QCOMPARE(stats.totalTradeCount, 2);

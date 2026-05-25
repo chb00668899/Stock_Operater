@@ -181,6 +181,7 @@ Rectangle {
                 Label { text: "累计盈亏:"; color: "#888"; font.pixelSize: 11 }
                 Label {
                     text: "¥" + Number(appController.sessionPnL).toFixed(0)
+                        + " (" + Number(appController.sessionPnLPct).toFixed(2) + "%)"
                     color: appController.sessionPnL >= 0 ? "#ff5555" : "#55ff55"; font.pixelSize: 11
                 }
             }

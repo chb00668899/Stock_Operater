@@ -51,7 +51,13 @@ void KLinePainter::setVisibleCount(int c) { m_visibleCount = std::min(c, (int)m_
 
 int KLinePainter::visibleStart() const {
     int count = visibleCount();
-    return std::max(0, m_visibleCount - count + m_scrollOffset);
+    // Paint right-aligned: last visible bar is always the latest revealed bar.
+    // m_scrollOffset shifts the view LEFT (negative) to pan into history.
+    int start = m_visibleCount - count + m_scrollOffset;
+    if (start < 0) start = 0;
+    if (start + count > m_visibleCount) start = m_visibleCount - count;
+    if (start < 0) start = 0;
+    return start;
 }
 int KLinePainter::visibleCount() const {
     if (m_zoom <= 1.0) return m_visibleCount;
@@ -138,6 +144,7 @@ void KLinePainter::paint(QPainter* p) {
     paintTradeMarkers(p, mainRect);
     paintMA(p, mainRect);
     paintPriceAxis(p, mainRect);
+    paintStartMarker(p, mainRect);
 
     if (m_showVolume) paintVolume(p, QRect(40, mainH, w - 40, volH));
     if (m_showIndicator) paintIndicator(p, QRect(40, mainH + volH, w - 40, indH));
@@ -449,6 +456,26 @@ void KLinePainter::paintPriceAxis(QPainter* p, const QRect& rect) {
     // Left border
     p->setPen(QPen(QColor(60, 60, 70), 1));
     p->drawLine(rect.left(), rect.top(), rect.left(), rect.bottom());
+}
+
+void KLinePainter::paintStartMarker(QPainter* p, const QRect& rect) {
+    if (m_trainingStartBar < 0 || m_trainingStartBar >= (int)m_bars.size()) return;
+    int start = visibleStart();
+    int count = visibleCount();
+    int idx = m_trainingStartBar;
+    if (idx < start || idx >= start + count) return;
+
+    double step = m_candleWidth + m_candleSpacing;
+    double x = rect.left() + (idx - start) * step + m_candleWidth / 2;
+
+    QPen pen(QColor(255, 200, 50, 180), 2, Qt::DashLine);
+    p->setPen(pen);
+    p->drawLine(QPointF(x, rect.top()), QPointF(x, rect.bottom()));
+
+    // Small label
+    QFont f; f.setPixelSize(9); p->setFont(f);
+    p->setPen(QColor(255, 200, 50));
+    p->drawText(QPointF(x + 3, rect.top() + 12), "START");
 }
 
 void KLinePainter::paintCrosshair(QPainter* p, const QRect& mainRect,

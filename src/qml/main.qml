@@ -7,9 +7,9 @@ ApplicationWindow {
     id: mainWindow
     visible: true
     width: 1400
-    height: 900
+    height: 920
     title: "股票操盘手训练"
-    color: "#121216"
+    color: "#1a1a22"
 
     property alias statsDialog: statsDialog_inner
     property alias accountDialog: accountDialog_inner
@@ -27,99 +27,91 @@ ApplicationWindow {
         }
     }
 
-    // Error dialog
     Dialog {
         id: errorDialog
         title: "错误"
         property alias text: errorLabel.text
-        Label { id: errorLabel; text: ""; wrapMode: Text.WordWrap; width: 300 }
+        Label { id: errorLabel; text: ""; wrapMode: Text.WordWrap; width: 300; color: "#ddd" }
         standardButtons: Dialog.Ok
     }
 
+    // ===== Menu =====
     menuBar: MenuBar {
+        font.pixelSize: 13
         Menu {
             title: "帐户"
+            width: 160
             Action { text: "管理帐户"; onTriggered: accountDialog.open() }
+            MenuSeparator { }
+            Action { text: "帐户统计"; onTriggered: { statsDialog.mode = "account"; statsDialog.open() } }
+            Action { text: "个股统计"; onTriggered: { statsDialog.mode = "stock"; statsDialog.open() } }
         }
         Menu {
             title: "训练"
-            Action { text: "开始新训练"; onTriggered: trainingSetupDialog.open() }
-            Action { text: "结束当前训练"; onTriggered: appController.stopTraining() }
+            width: 160
+            Action { text: "开始新训练"; onTriggered: trainingSetupDialog.open(); enabled: !appController.trainingActive }
+            Action { text: "结束当前训练"; onTriggered: appController.liquidateAndStop(); enabled: appController.trainingActive }
         }
         Menu {
             title: "设置"
+            width: 130
             Action { text: "偏好设置"; onTriggered: settingsDialog.open() }
-        }
-        Menu {
-            title: "帮助"
-            Action { text: "关于"; onTriggered: aboutDialog.open() }
         }
     }
 
     RowLayout {
         anchors.fill: parent
-        spacing: 0
+        anchors.margins: 4
+        spacing: 4
 
+        // Left: K-line view
         KLineView {
             id: klineView
             Layout.fillWidth: true
-            Layout.preferredWidth: parent.width * 0.7
+            Layout.preferredWidth: parent.width * 0.72
             Layout.fillHeight: true
         }
 
+        // Right: Trade panel
         TradePanel {
             id: tradePanel
-            Layout.preferredWidth: 320
+            Layout.preferredWidth: 300
             Layout.fillHeight: true
         }
     }
 
-    footer: ToolBar {
-        background: Rectangle { color: "#1a1a28" }
+    // Bottom status bar
+    footer: Rectangle {
+        height: 28
+        color: "#1e1e2a"
         RowLayout {
             anchors.fill: parent
+            anchors.leftMargin: 8
             Label {
                 text: appController.blindMode
-                    ? "训练第 " + appController.elapsedDays + "/"
-                      + appController.totalDays + " 天 | 股票已隐藏 | 时间已隐藏"
+                    ? "训练第 " + appController.elapsedDays + "/" + appController.totalDays + " 天 | 级别: " + appController.currentPeriodLabel + " | 股票已隐藏"
                     : "揭晓: " + appController.revealInfo
-                color: "#aaa"
-                leftPadding: 8
-            }
-            Item { Layout.fillWidth: true }
-            Row {
-                spacing: 3
-                Button { text: "周线"; onClicked: appController.switchPeriod("WEEKLY") }
-                Button { text: "日线"; onClicked: appController.switchPeriod("DAILY") }
-                Button { text: "60分"; onClicked: appController.switchPeriod("MIN60") }
-                Button { text: "30分"; onClicked: appController.switchPeriod("MIN30") }
-                Button { text: "15分"; onClicked: appController.switchPeriod("MIN15") }
-                Button { text: "5分";  onClicked: appController.switchPeriod("MIN5") }
-            }
-            Item { Layout.fillWidth: true }
-            Button {
-                text: "▶ 下一根"
-                highlighted: true
-                enabled: appController.blindMode
-                onClicked: appController.advance()
-                Shortcut { sequence: "Space"; onActivated: appController.advance() }
+                color: "#999"
+                font.pixelSize: 12
             }
         }
     }
 
-    // Training setup dialog
+    // ===== Training setup dialog =====
     Dialog {
         id: trainingSetupDialog
         title: "开始新训练"
-        width: 350; height: 200
+        width: 300; height: 180
+        background: Rectangle { color: "#22222e"; radius: 6 }
         ColumnLayout {
             anchors.fill: parent
             spacing: 12
-            Label { text: "训练天数:" }
+            Label { text: "训练天数:"; color: "#ccc"; font.pixelSize: 13 }
             SpinBox {
                 id: trainingDaysInput
                 from: 1; to: 1000
                 value: 60
+                Layout.fillWidth: true
             }
             RowLayout {
                 Button {
@@ -134,25 +126,8 @@ ApplicationWindow {
         }
     }
 
-    // Account management dialog (placeholder - fully defined in AccountManager.qml)
+    // Declare dialogs
     AccountManager { id: accountDialog_inner }
-
-    // Settings dialog
     SettingsDialog { id: settingsDialog }
-
-    // Statistics dialog
-    StatisticsView { id: statsDialog_inner }
-
-    // About dialog
-    Dialog {
-        id: aboutDialog
-        title: "关于"
-        width: 300; height: 200
-        ColumnLayout {
-            anchors.centerIn: parent
-            Label { text: "股票操盘手训练软件"; font.bold: true }
-            Label { text: "基于通达信本地K线数据" }
-            Label { text: "盲训练模式 | A股实战仿真" }
-        }
-    }
+    StatisticsView { id: statsDialog_inner; property string mode: "account" }
 }

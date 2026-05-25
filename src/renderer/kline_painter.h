@@ -4,6 +4,7 @@
 #include "indicator/ma.h"
 #include <QQuickPaintedItem>
 #include <QPainter>
+#include <QHoverEvent>
 #include <memory>
 #include <vector>
 
@@ -58,6 +59,7 @@ protected:
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void hoverMoveEvent(QHoverEvent* event) override;
 
 private:
     std::vector<KLineBar> m_bars;

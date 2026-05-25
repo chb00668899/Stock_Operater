@@ -73,9 +73,7 @@ void KLinePainter::mouseDoubleClickEvent(QMouseEvent* event) {
 }
 
 void KLinePainter::mouseMoveEvent(QMouseEvent* event) {
-    if (m_crosshair) {
-        setCrosshairPos(event->position());
-    }
+    // Left for compatibility — actual tracking uses hoverMoveEvent
     m_lastMousePos = event->position();
     event->accept();
 }
@@ -85,6 +83,13 @@ void KLinePainter::mousePressEvent(QMouseEvent* event) {
         // Signal for context menu — handled in QML
     }
     event->accept();
+}
+
+void KLinePainter::hoverMoveEvent(QHoverEvent* event) {
+    if (m_crosshair) {
+        setCrosshairPos(event->position());
+    }
+    m_lastMousePos = event->position();
 }
 
 double KLinePainter::toScreenY(double price, const QRect& rect) const {
@@ -187,9 +192,7 @@ void KLinePainter::paintTradeMarkers(QPainter* p, const QRect& rect) {
     if (m_tradeMarkers.empty() || m_bars.empty()) return;
     int start = visibleStart();
     int count = std::min(visibleCount(), (int)m_bars.size() - start);
-    double cw = m_candleWidth;
-    double gap = m_candleSpacing;
-    double step = cw + gap;
+    double step = m_candleWidth + m_candleSpacing;
 
     for (const auto& marker : m_tradeMarkers) {
         int barIdx = marker.first;
@@ -198,22 +201,23 @@ void KLinePainter::paintTradeMarkers(QPainter* p, const QRect& rect) {
         if (barIdx >= (int)m_bars.size()) continue;
 
         int i = barIdx - start;
-        double x = rect.left() + i * step + gap + cw / 2;
-        const auto& bar = m_bars[barIdx];
+        double cx = rect.left() + i * step + m_candleWidth / 2;
+        double py = toScreenY(m_bars[barIdx].close, rect);
 
-        QColor color = isBuy ? QColor(255, 50, 50) : QColor(50, 255, 50);
-        p->setPen(QPen(color, 1));
-        p->setBrush(color);
-
+        p->setPen(Qt::NoPen);
         if (isBuy) {
-            double y = toScreenY(bar.low, rect) + 10;
+            // Upward triangle (▲) below the candle, red
+            p->setBrush(QColor(255, 50, 50));
+            double bx = cx - 5, by = py + 6;
             QPolygonF tri;
-            tri << QPointF(x, y + 8) << QPointF(x - 5, y) << QPointF(x + 5, y);
+            tri << QPointF(bx, by) << QPointF(bx + 10, by) << QPointF(cx, by - 7);
             p->drawPolygon(tri);
         } else {
-            double y = toScreenY(bar.high, rect) - 10;
+            // Downward triangle (▼) above the candle, green
+            p->setBrush(QColor(50, 255, 50));
+            double bx = cx - 5, by = py - 6;
             QPolygonF tri;
-            tri << QPointF(x, y - 8) << QPointF(x - 5, y) << QPointF(x + 5, y);
+            tri << QPointF(bx, by) << QPointF(bx + 10, by) << QPointF(cx, by + 7);
             p->drawPolygon(tri);
         }
     }
@@ -221,7 +225,6 @@ void KLinePainter::paintTradeMarkers(QPainter* p, const QRect& rect) {
 
 void KLinePainter::paintMA(QPainter* p, const QRect& rect) {
     if (!m_ma || m_bars.empty()) return;
-    p->setRenderHint(QPainter::Antialiasing, false);
     auto output = m_ma->compute(m_bars);
     int start = visibleStart();
     int count = std::min(visibleCount(), (int)m_bars.size() - start);
@@ -233,23 +236,27 @@ void KLinePainter::paintMA(QPainter* p, const QRect& rect) {
         QColor(255, 160, 0)
     };
 
+    p->setRenderHint(QPainter::Antialiasing, false);
     for (size_t li = 0; li < output.lines.size(); ++li) {
         const auto& line = output.lines[li];
         QPen pen(colors[li % 7], 1.0);
         pen.setStyle(Qt::SolidLine);
         p->setPen(pen);
-        QPainterPath path;
-        bool first = true;
+
+        QVector<QPointF> points;
         for (int i = 0; i < count; ++i) {
             int idx = start + i;
             if (idx >= (int)line.values.size()) break;
-            if (std::isnan(line.values[idx])) { first = true; continue; }
-            double x = rect.left() + i * step + m_candleWidth / 2;
-            double y = toScreenY(line.values[idx], rect);
-            if (first) { path.moveTo(x, y); first = false; }
-            else path.lineTo(x, y);
+            if (!std::isnan(line.values[idx])) {
+                double x = rect.left() + i * step + m_candleWidth / 2;
+                double y = toScreenY(line.values[idx], rect);
+                points.append(QPointF(x, y));
+            } else if (!points.isEmpty()) {
+                if (points.size() >= 2) p->drawPolyline(points.data(), points.size());
+                points.clear();
+            }
         }
-        p->drawPath(path);
+        if (points.size() >= 2) p->drawPolyline(points.data(), points.size());
     }
     p->setRenderHint(QPainter::Antialiasing, true);
 }
@@ -298,8 +305,7 @@ void KLinePainter::paintVolume(QPainter* p, const QRect& rect) {
     // Draw volume MA line helper
     auto drawVMA = [&](int period, QColor color, double /*currentVal*/) {
         p->setPen(QPen(color, 1, Qt::SolidLine));
-        QPainterPath vpath;
-        bool first = true;
+        QVector<QPointF> pts;
         for (int i = 0; i < count; ++i) {
             int idx = start + i;
             if (idx < period - 1) continue;
@@ -308,10 +314,9 @@ void KLinePainter::paintVolume(QPainter* p, const QRect& rect) {
             double avg = sum / period;
             double x = rect.left() + i * step + cw / 2;
             double y = rect.bottom() - (avg / maxVol) * rect.height();
-            if (first) { vpath.moveTo(x, y); first = false; }
-            else vpath.lineTo(x, y);
+            pts.append(QPointF(x, y));
         }
-        p->drawPath(vpath);
+        if (pts.size() >= 2) p->drawPolyline(pts.data(), pts.size());
     };
 
     drawVMA(5, ma5Color, ma5_val);
@@ -360,18 +365,20 @@ void KLinePainter::paintIndicator(QPainter* p, const QRect& rect) {
     // Lines
     for (const auto& line : output.lines) {
         p->setPen(QPen(line.color, line.lineWidth, Qt::SolidLine));
-        QPainterPath path;
-        bool first = true;
+        QVector<QPointF> pts;
         for (int i = 0; i < count; ++i) {
             int idx = start + i;
             if (idx >= (int)line.values.size()) break;
-            if (std::isnan(line.values[idx])) { first = true; continue; }
-            double x = rect.left() + i * step + m_candleWidth / 2;
-            double y = toY(line.values[idx]);
-            if (first) { path.moveTo(x, y); first = false; }
-            else path.lineTo(x, y);
+            if (!std::isnan(line.values[idx])) {
+                double x = rect.left() + i * step + m_candleWidth / 2;
+                double y = toY(line.values[idx]);
+                pts.append(QPointF(x, y));
+            } else if (!pts.isEmpty()) {
+                if (pts.size() >= 2) p->drawPolyline(pts.data(), pts.size());
+                pts.clear();
+            }
         }
-        p->drawPath(path);
+        if (pts.size() >= 2) p->drawPolyline(pts.data(), pts.size());
     }
 
     // Histogram
@@ -414,17 +421,17 @@ void KLinePainter::paintIndicatorValues(QPainter* p, const QRect& rect) {
 
     QFont f;
     f.setPixelSize(10);
+    f.setStyleHint(QFont::Monospace);
     p->setFont(f);
-    p->setPen(QColor(180, 180, 180));
+    p->setPen(QColor(170, 170, 170));
 
-    int y = rect.top() + 24;
+    QStringList parts;
     for (const auto& line : output.lines) {
         if (lastIdx < (int)line.values.size() && !std::isnan(line.values[lastIdx])) {
-            p->drawText(static_cast<int>(rect.left() + 4), y,
-                QString("%1: %2").arg(line.label).arg(line.values[lastIdx], 0, 'f', 2));
-            y += 14;
+            parts.append(QString("%1:%2").arg(line.label).arg(line.values[lastIdx], 0, 'f', 2));
         }
     }
+    p->drawText(static_cast<int>(rect.left() + 4), static_cast<int>(rect.top() + 22), parts.join("  "));
 }
 
 void KLinePainter::paintPriceAxis(QPainter* p, const QRect& rect) {

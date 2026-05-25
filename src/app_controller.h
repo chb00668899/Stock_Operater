@@ -20,6 +20,7 @@ class AppController : public QObject {
     Q_PROPERTY(double availableCash READ availableCash NOTIFY stateChanged)
     Q_PROPERTY(double costBasis READ costBasis NOTIFY stateChanged)
     Q_PROPERTY(double floatingPnL READ floatingPnL NOTIFY stateChanged)
+    Q_PROPERTY(double sessionPnL READ sessionPnL NOTIFY stateChanged)
     Q_PROPERTY(bool canBuy READ canBuy NOTIFY stateChanged)
     Q_PROPERTY(bool canSell READ canSell NOTIFY stateChanged)
     Q_PROPERTY(int pendingLots READ pendingLots NOTIFY stateChanged)
@@ -47,6 +48,7 @@ public:
     double availableCash() const;
     double costBasis() const;
     double floatingPnL() const;
+    double sessionPnL() const;
     bool canBuy() const;
     bool canSell() const;
     int pendingLots() const { return m_pendingLots; }
@@ -111,6 +113,8 @@ private:
     bool m_blindMode = true;
     std::vector<TradeRecord> m_recentTrades;
     int m_pendingLots = 0;
+    double m_sessionInitialCash = 0.0;
+    double m_sessionPnL = 0.0;
 
     void updateState();
     void refreshPainterData();

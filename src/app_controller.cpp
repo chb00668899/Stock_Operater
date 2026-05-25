@@ -54,6 +54,8 @@ void AppController::startTraining(int days) {
     m_blindMode = true;
     m_recentTrades.clear();
     m_pendingLots = 0;
+    m_sessionInitialCash = m_currentState.cash;
+    m_sessionPnL = 0.0;
     m_painter->clearTradeMarkers();
     m_painter->setBlindMode(true);
     refreshPainterData();
@@ -323,6 +325,17 @@ double AppController::floatingPnL() const {
     if (!m_session || m_currentState.holdings <= 0) return 0.0;
     double price = m_session->getCurrentBar().close;
     return (price - m_currentState.costBasis) / m_currentState.costBasis * 100.0;
+}
+
+double AppController::sessionPnL() const {
+    if (!m_session) return m_sessionPnL;
+    // Realized PnL: cash change relative to initial, plus unrealized
+    double realized = m_currentState.cash - m_sessionInitialCash;
+    if (m_currentState.holdings > 0) {
+        double price = m_session->getCurrentBar().close;
+        realized += (price - m_currentState.costBasis) * m_currentState.holdings;
+    }
+    return realized;
 }
 
 bool AppController::canBuy() const {

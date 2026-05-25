@@ -38,20 +38,6 @@ Item {
                         onClicked: appController.switchPeriod("MIN5") }
                 }
                 Item { Layout.fillWidth: true }
-                // Indicator selector
-                Row {
-                    spacing: 1
-                    ButtonGroup { id: indicatorGroup }
-                    Repeater {
-                        model: ["MACD", "KDJ", "RSI", "WR", "BOLL"]
-                        Button {
-                            text: modelData; implicitWidth: 44; implicitHeight: 26; font.pixelSize: 11
-                            checkable: true; checked: index === 0
-                            ButtonGroup.group: indicatorGroup
-                            onClicked: appController.selectIndicator(modelData)
-                        }
-                    }
-                }
             }
         }
 
@@ -72,6 +58,27 @@ Item {
                 klinePainter.crosshair = false
             }
             focus: true
+            activeFocusOnTab: true
+        }
+
+        // Indicator selector row at bottom of KLineView
+        Row {
+            id: indicatorRow
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.leftMargin: 44
+            spacing: 1
+            ButtonGroup { id: indicatorGroup }
+            Repeater {
+                model: ["MACD", "KDJ", "RSI", "WR", "BOLL"]
+                Button {
+                    text: modelData
+                    implicitWidth: 40; implicitHeight: 20; font.pixelSize: 10
+                    checkable: true; checked: index === 0
+                    ButtonGroup.group: indicatorGroup
+                    onClicked: appController.selectIndicator(modelData)
+                }
+            }
         }
     }
 

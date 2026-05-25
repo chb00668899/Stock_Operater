@@ -98,30 +98,23 @@ void TrainingSession::rebuildVisibleBars() {
             weekIdx = static_cast<int>(weekly.size()) - 1;
         m_data.assign(weekly.begin(), weekly.begin() + weekIdx + 1);
     } else {
-        // Minute-level period
+        // Minute-level period: generate synthetic bars from daily OHLC data.
+        // Each daily bar expands to barsPerDay identical bars.
+        // This ensures perfect alignment between all periods.
         int factor = periodToMinutes(m_snapshot.currentPeriod);
         int barsPerDay = constants::TRADING_MINUTES_PER_DAY / factor;
-        if (!m_dataMin1.empty()) {
-            // Align minute data to daily data by computing the day offset
-            int mergedDays = static_cast<int>(m_dataMin1.size()) / constants::TRADING_MINUTES_PER_DAY;
-            int dailyDays = static_cast<int>(m_dataDaily.size());
-            int offsetDays = dailyDays - mergedDays;
-            if (offsetDays < 0) offsetDays = 0;
-
-            auto merged = BarMerger::merge(m_dataMin1, factor,
-                                            constants::TRADING_MINUTES_PER_DAY);
-            int alignedDailyIdx = m_snapshot.dailyIndex - offsetDays;
-            if (alignedDailyIdx < 0) alignedDailyIdx = 0;
-
-            int visibleIdx = alignedDailyIdx * barsPerDay + m_snapshot.intradayIndex;
-            if (visibleIdx >= static_cast<int>(merged.size()))
-                visibleIdx = static_cast<int>(merged.size()) - 1;
-            if (visibleIdx >= 0)
-                m_data.assign(merged.begin(), merged.begin() + visibleIdx + 1);
-        } else {
-            // No minute data: show daily bars
-            m_data.assign(m_dataDaily.begin(), m_dataDaily.begin() + m_snapshot.dailyIndex + 1);
+        int totalDaily = m_snapshot.dailyIndex + 1;
+        m_data.reserve(static_cast<size_t>(totalDaily) * barsPerDay);
+        for (int d = 0; d < totalDaily; ++d) {
+            for (int m = 0; m < barsPerDay; ++m) {
+                m_data.push_back(m_dataDaily[d]);
+            }
         }
+        // Trim to intraday position
+        size_t total = static_cast<size_t>(m_snapshot.dailyIndex) * barsPerDay
+                       + m_snapshot.intradayIndex + 1;
+        if (total < m_data.size())
+            m_data.resize(total);
     }
 
     m_snapshot.visibleBars = m_data.size();
@@ -136,7 +129,8 @@ bool TrainingSession::advance() {
         m_snapshot.currentPeriod == KLinePeriod::WEEKLY) {
         m_snapshot.dailyIndex++;
         m_snapshot.elapsedTradingDays++;
-    } else if (!m_dataMin1.empty()) {
+    } else {
+        // Minute-level: advance one synthetic bar, cross day boundary when needed
         int factor = periodToMinutes(m_snapshot.currentPeriod);
         int barsPerDay = constants::TRADING_MINUTES_PER_DAY / factor;
         m_snapshot.intradayIndex++;
@@ -145,10 +139,6 @@ bool TrainingSession::advance() {
             m_snapshot.dailyIndex++;
             m_snapshot.elapsedTradingDays++;
         }
-    } else {
-        // No minute data, advance daily instead
-        m_snapshot.dailyIndex++;
-        m_snapshot.elapsedTradingDays++;
     }
 
     rebuildVisibleBars();
@@ -161,9 +151,11 @@ bool TrainingSession::advance() {
 }
 
 bool TrainingSession::switchPeriod(KLinePeriod newPeriod) {
-    m_snapshot.currentPeriod = newPeriod;
-    m_snapshot.intradayIndex = 0;
-    rebuildVisibleBars();
+    if (newPeriod != m_snapshot.currentPeriod) {
+        m_snapshot.currentPeriod = newPeriod;
+        m_snapshot.intradayIndex = 0;  // reset to start of current day
+        rebuildVisibleBars();
+    }
     return true;
 }
 

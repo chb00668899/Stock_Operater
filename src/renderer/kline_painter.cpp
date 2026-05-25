@@ -1,174 +1,204 @@
 #include "kline_painter.h"
 #include <QPainterPath>
+#include <QWheelEvent>
+#include <QMouseEvent>
 #include <algorithm>
 #include <cmath>
 
-KLinePainter::KLinePainter(QQuickItem* parent)
-    : QQuickPaintedItem(parent) {
+KLinePainter::KLinePainter(QQuickItem* parent) : QQuickPaintedItem(parent) {
     setAntialiasing(true);
-    setAcceptedMouseButtons(Qt::AllButtons);
+    setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
+    setAcceptHoverEvents(true);
+    setFlag(ItemAcceptsInputMethod, true);
+    setFocusPolicy(Qt::StrongFocus);
+}
+
+void KLinePainter::setZoomLevel(double z) {
+    m_zoom = std::max(0.2, std::min(z, 10.0));
+    m_candleWidth = 6.0 * m_zoom;
+    emit zoomChanged();
+    update();
+}
+
+void KLinePainter::setScrollOffset(int o) {
+    m_scrollOffset = o;
+    emit scrollChanged();
+    update();
+}
+
+void KLinePainter::setCrosshair(bool c) {
+    m_crosshair = c;
+    emit crosshairChanged();
+    update();
+}
+
+void KLinePainter::setCrosshairPos(QPointF p) {
+    m_crosshairPos = p;
+    emit crosshairChanged();
+    update();
 }
 
 void KLinePainter::setData(const std::vector<KLineBar>& bars) {
     m_bars = bars;
     m_visibleCount = static_cast<int>(bars.size());
+    m_scrollOffset = 0;
     update();
 }
 
-void KLinePainter::setMA(std::shared_ptr<MA> ma) {
-    m_ma = ma;
-    update();
+void KLinePainter::setMA(std::shared_ptr<MA> ma) { m_ma = ma; update(); }
+void KLinePainter::setSubIndicator(std::shared_ptr<TechnicalIndicator> ind) { m_subIndicator = ind; update(); }
+void KLinePainter::setVisibleCount(int c) { m_visibleCount = std::min(c, (int)m_bars.size()); update(); }
+
+int KLinePainter::visibleStart() const {
+    int count = visibleCount();
+    return std::max(0, m_visibleCount - count + m_scrollOffset);
+}
+int KLinePainter::visibleCount() const {
+    if (m_zoom <= 1.0) return m_visibleCount;
+    return std::min(m_visibleCount, std::max(10, (int)(width() / (m_candleWidth + m_candleSpacing))));
 }
 
-void KLinePainter::setSubIndicator(std::shared_ptr<TechnicalIndicator> ind) {
-    m_subIndicator = ind;
-    update();
+void KLinePainter::wheelEvent(QWheelEvent* event) {
+    double delta = event->angleDelta().y() / 120.0;
+    setZoomLevel(m_zoom + delta * 0.15);
+    event->accept();
 }
 
-void KLinePainter::setShowVolume(bool visible) {
-    m_showVolume = visible;
-    update();
+void KLinePainter::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+        setCrosshair(!m_crosshair);
+        if (m_crosshair) setCrosshairPos(event->position());
+    }
+    event->accept();
 }
 
-void KLinePainter::setShowIndicator(bool visible) {
-    m_showIndicator = visible;
-    update();
+void KLinePainter::mouseMoveEvent(QMouseEvent* event) {
+    if (m_crosshair) {
+        setCrosshairPos(event->position());
+    }
+    m_lastMousePos = event->position();
+    event->accept();
 }
 
-void KLinePainter::setBlindMode(bool blind) {
-    m_blindMode = blind;
-    update();
+void KLinePainter::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::RightButton) {
+        // Signal for context menu — handled in QML
+    }
+    event->accept();
 }
 
-void KLinePainter::setVisibleCount(int count) {
-    m_visibleCount = std::min(count, static_cast<int>(m_bars.size()));
-    update();
+double KLinePainter::toScreenY(double price, const QRect& rect) const {
+    if (m_priceMax <= m_priceMin) return rect.center().y();
+    return rect.bottom() - (price - m_priceMin) / (m_priceMax - m_priceMin) * rect.height();
 }
 
-void KLinePainter::paint(QPainter* p) {
-    int w = static_cast<int>(width());
-    int h = static_cast<int>(height());
-    QRect fullRect(0, 0, w, h);
-    p->fillRect(fullRect, QColor(18, 18, 22));
+double KLinePainter::fromScreenY(double screenY, const QRect& rect) const {
+    if (rect.height() <= 0) return 0;
+    return m_priceMin + (rect.bottom() - screenY) / rect.height() * (m_priceMax - m_priceMin);
+}
 
-    if (m_bars.empty()) return;
-
-    int mainH = static_cast<int>(h * 0.6);
-    int volH = m_showVolume ? static_cast<int>(h * 0.2) : 0;
-    int indH = m_showIndicator ? (h - mainH - volH) : 0;
-
-    QRect mainRect(0, 0, w, mainH);
-    autoFitViewport(mainRect);
-    paintCandles(p, mainRect);
-    paintMA(p, mainRect, m_priceMin, m_priceMax);
-
-    if (m_showVolume)
-        paintVolume(p, QRect(0, mainH, w, volH));
-
-    if (m_showIndicator)
-        paintIndicator(p, QRect(0, mainH + volH, w, indH));
+double KLinePainter::priceAtY(double y) const {
+    return fromScreenY(y, QRect(0, 0, (int)width(), (int)(height() * 0.6)));
 }
 
 void KLinePainter::autoFitViewport(const QRect& rect) {
-    int count = std::max(1, m_visibleCount);
-    int start = std::max(0, m_visibleCount - 200); // view last 200 bars
-
+    int start = visibleStart();
+    int count = visibleStart() + visibleCount();
+    if (start >= (int)m_bars.size() || count <= start) { m_priceMin = 0; m_priceMax = 100; return; }
     m_priceMin = m_bars[start].low;
     m_priceMax = m_bars[start].high;
-    for (int i = start; i < count; ++i) {
+    for (int i = start; i < std::min(count, (int)m_bars.size()); ++i) {
         m_priceMin = std::min(m_priceMin, m_bars[i].low);
         m_priceMax = std::max(m_priceMax, m_bars[i].high);
     }
-
-    double padding = (m_priceMax - m_priceMin) * 0.05;
-    if (padding < 0.01) padding = 1.0;
-    m_priceMin -= padding;
-    m_priceMax += padding;
-
-    int visibleInView = std::min(count, 100);
-    m_candleWidth = std::max(2.0,
-        (rect.width() - 10.0) / static_cast<double>(visibleInView) - 1.0);
+    double pad = (m_priceMax - m_priceMin) * 0.05;
+    if (pad < 0.01) pad = m_priceMax * 0.01;
+    m_priceMin -= pad;
+    m_priceMax += pad;
 }
 
-double KLinePainter::toScreenY(double price, double priceMin,
-                                double priceMax,
-                                double top, double bottom) const {
-    if (priceMax <= priceMin) return (top + bottom) / 2.0;
-    double ratio = (price - priceMin) / (priceMax - priceMin);
-    return bottom - ratio * (bottom - top);
+void KLinePainter::paint(QPainter* p) {
+    int w = (int)width(), h = (int)height();
+    p->fillRect(QRect(0, 0, w, h), QColor(26, 26, 32));
+
+    if (m_bars.empty()) return;
+
+    int mainH = (int)(h * 0.62);
+    int volH = m_showVolume ? (int)(h * 0.18) : 0;
+    int indH = m_showIndicator ? h - mainH - volH : 0;
+
+    QRect mainRect(40, 0, w - 40, mainH);
+    autoFitViewport(mainRect);
+    paintCandles(p, mainRect);
+    paintMA(p, mainRect);
+    paintPriceAxis(p, mainRect);
+
+    if (m_showVolume) paintVolume(p, QRect(40, mainH, w - 40, volH));
+    if (m_showIndicator) paintIndicator(p, QRect(40, mainH + volH, w - 40, indH));
+
+    if (m_crosshair) paintCrosshair(p, mainRect, QRect(40, mainH, w - 40, volH), QRect(40, mainH + volH, w - 40, indH));
 }
 
 void KLinePainter::paintCandles(QPainter* p, const QRect& rect) {
-    int count = m_visibleCount;
-    if (count <= 0) return;
-
+    int start = visibleStart();
+    int count = std::min(visibleCount(), (int)m_bars.size() - start);
     double cw = m_candleWidth;
-    double spacing = 1.0;
-    double totalW = cw + spacing;
+    double gap = m_candleSpacing;
+    double step = cw + gap;
 
-    // Only paint visible bars (viewport clipping)
-    int firstVisible = std::max(0, count - 100);
-    // Scroll to show latest bars
-    double startX = rect.width() - 10.0 - (count - firstVisible) * totalW;
+    for (int i = 0; i < count; ++i) {
+        int idx = start + i;
+        const auto& bar = m_bars[idx];
+        double x = rect.left() + i * step + gap;
+        if (x + cw > rect.right()) break;
 
-    for (int i = firstVisible; i < count; ++i) {
-        double x = startX + (i - firstVisible) * totalW;
-        if (x < -cw || x > rect.width()) continue;
-
-        const auto& bar = m_bars[i];
-        bool isUp = bar.close >= bar.open;
-        QColor color = isUp ? m_upColor : m_downColor;
-
-        double openY = toScreenY(bar.open, m_priceMin, m_priceMax,
-                                  rect.top(), rect.bottom());
-        double closeY = toScreenY(bar.close, m_priceMin, m_priceMax,
-                                   rect.top(), rect.bottom());
-        double highY = toScreenY(bar.high, m_priceMin, m_priceMax,
-                                  rect.top(), rect.bottom());
-        double lowY = toScreenY(bar.low, m_priceMin, m_priceMax,
-                                 rect.top(), rect.bottom());
+        bool up = bar.close >= bar.open;
+        QColor color = up ? m_upColor : m_downColor;
+        double oy = toScreenY(bar.open, rect);
+        double cy = toScreenY(bar.close, rect);
+        double hy = toScreenY(bar.high, rect);
+        double ly = toScreenY(bar.low, rect);
 
         // Wick
         p->setPen(QPen(color, 1));
-        p->drawLine(QPointF(x + cw/2, highY), QPointF(x + cw/2, lowY));
+        p->drawLine(QPointF(x + cw / 2, hy), QPointF(x + cw / 2, ly));
 
         // Body
-        double bodyTop = isUp ? closeY : openY;
-        double bodyBottom = isUp ? openY : closeY;
-        double bodyH = std::max(1.0, bodyBottom - bodyTop);
-
-        p->setBrush(isUp ? color : color);
-        p->setPen(isUp ? QPen(m_upColor.darker(120), 1)
-                       : QPen(m_downColor.darker(120), 1));
-        p->drawRect(QRectF(x, bodyTop, cw, bodyH));
+        double top = std::min(oy, cy), bot = std::max(oy, cy);
+        double bh = std::max(1.0, bot - top);
+        p->setBrush(color);
+        p->setPen(Qt::NoPen);
+        p->drawRect(QRectF(x, top, cw, bh));
     }
 }
 
-void KLinePainter::paintMA(QPainter* p, const QRect& rect,
-                            double priceMin, double priceMax) {
+void KLinePainter::paintMA(QPainter* p, const QRect& rect) {
     if (!m_ma || m_bars.empty()) return;
-
     auto output = m_ma->compute(m_bars);
-    int count = m_visibleCount;
-    if (count <= 0) return;
+    int start = visibleStart();
+    int count = std::min(visibleCount(), (int)m_bars.size() - start);
+    double step = m_candleWidth + m_candleSpacing;
 
-    // Match candle positioning
-    int firstVisible = std::max(0, count - 100);
-    double totalW = m_candleWidth + 1.0;
-    double startX = rect.width() - 10.0 - (count - firstVisible) * totalW;
+    QColor colors[] = {
+        QColor(220, 220, 220), QColor(220, 220, 0), QColor(220, 0, 220),
+        QColor(0, 220, 220), QColor(0, 120, 255), QColor(160, 160, 160),
+        QColor(255, 160, 0)
+    };
 
-    for (const auto& line : output.lines) {
-        QPen pen(line.color, static_cast<int>(line.lineWidth));
+    for (size_t li = 0; li < output.lines.size(); ++li) {
+        const auto& line = output.lines[li];
+        QPen pen(colors[li % 7], 1.0);
+        pen.setStyle(Qt::SolidLine);
         p->setPen(pen);
-
         QPainterPath path;
-        bool started = false;
-        for (int i = firstVisible; i < count; ++i) {
-            if (std::isnan(line.values[i])) continue;
-            double x = startX + (i - firstVisible) * totalW + m_candleWidth / 2;
-            double y = toScreenY(line.values[i], priceMin, priceMax,
-                                 rect.top(), rect.bottom());
-            if (!started) { path.moveTo(x, y); started = true; }
+        bool first = true;
+        for (int i = 0; i < count; ++i) {
+            int idx = start + i;
+            if (idx >= (int)line.values.size()) break;
+            if (std::isnan(line.values[idx])) { first = true; continue; }
+            double x = rect.left() + i * step + m_candleWidth / 2;
+            double y = toScreenY(line.values[idx], rect);
+            if (first) { path.moveTo(x, y); first = false; }
             else path.lineTo(x, y);
         }
         p->drawPath(path);
@@ -177,130 +207,194 @@ void KLinePainter::paintMA(QPainter* p, const QRect& rect,
 
 void KLinePainter::paintVolume(QPainter* p, const QRect& rect) {
     if (m_bars.empty()) return;
-    int count = m_visibleCount;
-    if (count <= 0) return;
+    int start = visibleStart();
+    int count = std::min(visibleCount(), (int)m_bars.size() - start);
+    double cw = m_candleWidth, step = cw + m_candleSpacing;
 
-    double cw = m_candleWidth;
-    double spacing = 1.0;
-    double totalW = cw + spacing;
+    double maxVol = 0;
+    for (int i = 0; i < count; ++i)
+        maxVol = std::max(maxVol, m_bars[start + i].volume);
+    if (maxVol <= 0) maxVol = 1;
 
-    int firstVisible = std::max(0, count - 100);
-    double startX = rect.width() - 10.0 - (count - firstVisible) * totalW;
-
-    // Find max volume in visible range
-    double maxVol = 0.0;
-    for (int i = firstVisible; i < count; ++i)
-        maxVol = std::max(maxVol, m_bars[i].volume);
-    if (maxVol <= 0.0) maxVol = 1.0;
-
-    for (int i = firstVisible; i < count; ++i) {
-        double x = startX + (i - firstVisible) * totalW;
-        if (x < -cw || x > rect.width()) continue;
-
-        const auto& bar = m_bars[i];
-        bool isUp = bar.close >= bar.open;
-        QColor color = isUp ? m_upColor : m_downColor;
-        color.setAlpha(140);
-
-        double volH = (bar.volume / maxVol) * rect.height() * 0.9;
+    // Volume bars
+    for (int i = 0; i < count; ++i) {
+        int idx = start + i;
+        const auto& bar = m_bars[idx];
+        double x = rect.left() + i * step + m_candleSpacing;
+        if (x + cw > rect.right()) break;
+        bool up = bar.close >= bar.open;
+        QColor color = up ? m_upColor : m_downColor;
+        color.setAlpha(120);
+        double vh = (bar.volume / maxVol) * rect.height();
         p->setBrush(color);
         p->setPen(Qt::NoPen);
-        p->drawRect(QRectF(x, rect.bottom() - volH, cw, volH));
+        p->drawRect(QRectF(x, rect.bottom() - vh, cw, vh));
     }
 
-    // Draw VOL5, VOL10 lines
-    if (count > 10) {
-        p->setPen(QPen(QColor(255, 255, 0, 120), 1));
-        for (int i = firstVisible + 5; i < count; ++i) {
-            double sum5 = 0;
-            for (int t = i - 4; t <= i; ++t) sum5 += m_bars[t].volume;
-            double avg5 = sum5 / 5.0;
-            double x = startX + (i - firstVisible) * totalW + cw/2;
-            double y = rect.bottom() - (avg5 / maxVol) * rect.height() * 0.9;
-            if (i == firstVisible + 5) p->drawPoint(QPointF(x, y));
-            else {
-                double prevX = startX + (i - 1 - firstVisible) * totalW + cw/2;
-                double sumPrev = 0;
-                for (int t = i - 5; t <= i - 1; ++t) sumPrev += m_bars[t].volume;
-                double prevY = rect.bottom() - ((sumPrev/5.0) / maxVol) * rect.height() * 0.9;
-                p->drawLine(QPointF(prevX, prevY), QPointF(x, y));
-            }
-        }
+    // Volume MA5 (yellow) and MA20 (white)
+    QColor ma5Color(200, 200, 0), ma20Color(200, 200, 200);
+    double ma5_val = 0, ma20_val = 0;
+    int endIdx = start + count - 1;
+    if (endIdx >= 4) {
+        double sum5 = 0;
+        for (int t = endIdx - 4; t <= endIdx; ++t) sum5 += m_bars[t].volume;
+        ma5_val = sum5 / 5.0;
     }
+    if (endIdx >= 19) {
+        double sum20 = 0;
+        for (int t = endIdx - 19; t <= endIdx; ++t) sum20 += m_bars[t].volume;
+        ma20_val = sum20 / 20.0;
+    }
+
+    // Draw volume MA line helper
+    auto drawVMA = [&](int period, QColor color, double /*currentVal*/) {
+        p->setPen(QPen(color, 1, Qt::SolidLine));
+        QPainterPath vpath;
+        bool first = true;
+        for (int i = 0; i < count; ++i) {
+            int idx = start + i;
+            if (idx < period - 1) continue;
+            double sum = 0;
+            for (int t = idx - period + 1; t <= idx; ++t) sum += m_bars[t].volume;
+            double avg = sum / period;
+            double x = rect.left() + i * step + cw / 2;
+            double y = rect.bottom() - (avg / maxVol) * rect.height();
+            if (first) { vpath.moveTo(x, y); first = false; }
+            else vpath.lineTo(x, y);
+        }
+        p->drawPath(vpath);
+    };
+
+    drawVMA(5, ma5Color, ma5_val);
+    drawVMA(20, ma20Color, ma20_val);
+
+    // Labels in top-left of volume panel
+    p->setPen(QColor(200, 200, 200));
+    QFont font;
+    font.setPixelSize(10);
+    p->setFont(font);
+    p->drawText(static_cast<int>(rect.left() + 4), static_cast<int>(rect.top() + 12),
+                QString("VOL5:%1 VOL20:%2").arg(ma5_val, 0, 'f', 0).arg(ma20_val, 0, 'f', 0));
 }
 
 void KLinePainter::paintIndicator(QPainter* p, const QRect& rect) {
     if (!m_subIndicator || m_bars.empty()) return;
-    int count = m_visibleCount;
-    if (count <= 0) return;
+    int start = visibleStart();
+    int count = std::min(visibleCount(), (int)m_bars.size() - start);
+    double step = m_candleWidth + m_candleSpacing;
 
     auto output = m_subIndicator->compute(m_bars);
-
-    // Auto-fit Y range
     double yMin = output.yMin, yMax = output.yMax;
     if (yMin >= yMax) {
-        yMin = 1e9; yMax = -1e9;
+        yMin = 1e9;
+        yMax = -1e9;
         for (const auto& line : output.lines) {
-            int first = std::max(0, count - 100);
-            for (int i = first; i < count; ++i) {
-                if (!std::isnan(line.values[i])) {
-                    yMin = std::min(yMin, line.values[i]);
-                    yMax = std::max(yMax, line.values[i]);
+            for (int i = 0; i < count; ++i) {
+                int idx = start + i;
+                if (idx < (int)line.values.size() && !std::isnan(line.values[idx])) {
+                    yMin = std::min(yMin, line.values[idx]);
+                    yMax = std::max(yMax, line.values[idx]);
                 }
             }
         }
-        if (yMin >= yMax) { yMin -= 1; yMax += 1; }
-        double padding = (yMax - yMin) * 0.1;
-        yMin -= padding; yMax += padding;
+        if (yMin >= yMax) { yMin = -1; yMax = 1; }
+        double pad = (yMax - yMin) * 0.1;
+        yMin -= pad;
+        yMax += pad;
     }
 
     auto toY = [&](double v) {
-        if (yMax <= yMin) return (rect.top() + rect.bottom()) / 2.0;
         return rect.bottom() - (v - yMin) / (yMax - yMin) * rect.height();
     };
 
-    int firstVisible = std::max(0, count - 100);
-    double totalW = m_candleWidth + 1.0;
-    double startX = rect.width() - 10.0 - (count - firstVisible) * totalW;
-
-    // Draw indicator lines
+    // Lines
     for (const auto& line : output.lines) {
-        p->setPen(QPen(line.color, line.lineWidth));
+        p->setPen(QPen(line.color, line.lineWidth, Qt::SolidLine));
         QPainterPath path;
-        bool started = false;
-        for (int i = firstVisible; i < count; ++i) {
-            if (std::isnan(line.values[i])) continue;
-            double x = startX + (i - firstVisible) * totalW + m_candleWidth/2;
-            double y = toY(line.values[i]);
-            if (!started) { path.moveTo(x, y); started = true; }
+        bool first = true;
+        for (int i = 0; i < count; ++i) {
+            int idx = start + i;
+            if (idx >= (int)line.values.size()) break;
+            if (std::isnan(line.values[idx])) { first = true; continue; }
+            double x = rect.left() + i * step + m_candleWidth / 2;
+            double y = toY(line.values[idx]);
+            if (first) { path.moveTo(x, y); first = false; }
             else path.lineTo(x, y);
         }
         p->drawPath(path);
     }
 
-    // Draw MACD histogram
+    // Histogram
     if (!output.histogram.empty()) {
-        double zeroY = toY(0.0);
-        for (int i = firstVisible; i < count; ++i) {
-            double v = output.histogram[i];
+        double zeroY = toY(0);
+        for (int i = 0; i < count; ++i) {
+            int idx = start + i;
+            if (idx >= (int)output.histogram.size()) break;
+            double v = output.histogram[idx];
             if (std::isnan(v)) continue;
-            double x = startX + (i - firstVisible) * totalW;
+            double x = rect.left() + i * step + m_candleSpacing;
             double y = toY(v);
             p->setBrush(v >= 0 ? m_upColor : m_downColor);
             p->setPen(Qt::NoPen);
-            p->drawRect(QRectF(x, std::min(zeroY, y), m_candleWidth * 0.6,
-                               std::abs(y - zeroY)));
+            p->drawRect(QRectF(x, std::min(zeroY, y), m_candleWidth * 0.6, std::abs(y - zeroY)));
         }
     }
 
-    // Draw zero line
-    p->setPen(QPen(QColor(80, 80, 80), 1, Qt::DashLine));
-    double zeroY = toY(0.0);
-    p->drawLine(QPointF(startX, zeroY),
-                QPointF(startX + (count - firstVisible) * totalW, zeroY));
-
-    // Indicator name label
-    p->setPen(QColor(180, 180, 180));
-    p->drawText(rect.left() + 5, rect.top() + 12,
+    // Zero line + label
+    p->setPen(QPen(QColor(70, 70, 70), 1, Qt::DashLine));
+    double zy = toY(0);
+    p->drawLine(QPointF(rect.left(), zy), QPointF(rect.right(), zy));
+    QFont f;
+    f.setPixelSize(10);
+    p->setFont(f);
+    p->setPen(QColor(160, 160, 160));
+    p->drawText(static_cast<int>(rect.left() + 4), static_cast<int>(rect.top() + 12),
                 m_subIndicator->name());
+}
+
+void KLinePainter::paintPriceAxis(QPainter* p, const QRect& rect) {
+    // Left price axis
+    p->setPen(QColor(120, 120, 120));
+    QFont f;
+    f.setPixelSize(9);
+    p->setFont(f);
+    int ticks = 5;
+    for (int i = 0; i <= ticks; ++i) {
+        double price = m_priceMin + (m_priceMax - m_priceMin) * (ticks - i) / ticks;
+        double y = toScreenY(price, rect);
+        p->drawText(2, static_cast<int>(y) + 4, QString::number(price, 'f', 2));
+    }
+    // Left border
+    p->setPen(QPen(QColor(60, 60, 70), 1));
+    p->drawLine(rect.left(), rect.top(), rect.left(), rect.bottom());
+}
+
+void KLinePainter::paintCrosshair(QPainter* p, const QRect& mainRect,
+                                   const QRect& volRect, const QRect& indRect) {
+    p->setPen(QPen(QColor(180, 180, 180, 120), 1, Qt::DashLine));
+    double x = m_crosshairPos.x();
+    double y = m_crosshairPos.y();
+
+    // Vertical line through all panels
+    p->drawLine(QPointF(x, mainRect.top()), QPointF(x, mainRect.bottom()));
+    if (m_showVolume) p->drawLine(QPointF(x, volRect.top()), QPointF(x, volRect.bottom()));
+    if (m_showIndicator) p->drawLine(QPointF(x, indRect.top()), QPointF(x, indRect.bottom()));
+
+    // Horizontal line on main chart
+    p->drawLine(QPointF(mainRect.left(), y), QPointF(mainRect.right(), y));
+
+    // Price label at left intersection
+    double price = fromScreenY(y, mainRect);
+    QFont f;
+    f.setPixelSize(11);
+    f.setBold(true);
+    p->setFont(f);
+    QString priceStr = QString::number(price, 'f', 2);
+    QFontMetrics fm(f);
+    int tw = fm.horizontalAdvance(priceStr);
+    p->setPen(Qt::NoPen);
+    p->setBrush(QColor(40, 40, 50, 220));
+    p->drawRoundedRect(QRectF(0, y - 8, tw + 8, 16), 3, 3);
+    p->setPen(QColor(255, 255, 200));
+    p->drawText(4, static_cast<int>(y) + 4, priceStr);
 }

@@ -57,6 +57,7 @@ void AppController::startTraining(int days) {
     m_painter->setBlindMode(true);
     refreshPainterData();
     emit blindModeChanged();
+    emit trainingActiveChanged();
     emit tradesChanged();
     updateState();
 
@@ -75,8 +76,14 @@ void AppController::startTraining(int days) {
 void AppController::stopTraining() {
     m_session.reset();
     m_blindMode = false;
-    m_painter->setBlindMode(false);
+    m_recentTrades.clear();
+    if (m_painter) {
+        m_painter->setBlindMode(false);
+        m_painter->setData({});
+    }
     emit blindModeChanged();
+    emit tradesChanged();
+    emit trainingActiveChanged();
 }
 
 void AppController::advance() {
@@ -88,6 +95,7 @@ void AppController::advance() {
         m_blindMode = false;
         m_painter->setBlindMode(false);
         emit blindModeChanged();
+        emit trainingActiveChanged();
         emit revealChanged();
         emit trainingFinished();
     }
@@ -247,6 +255,42 @@ QVariantMap AppController::getStats(const QString& accountId) {
     return map;
 }
 
+void AppController::liquidateAndStop() {
+    if (!m_session || m_currentState.holdings <= 0) {
+        stopTraining();
+        return;
+    }
+    // Force sell all holdings at current price
+    int lots = m_currentState.holdings / constants::LOT_SIZE;
+    if (lots > 0) {
+        TradeResult result = m_engine->sell(m_currentState, lots * constants::LOT_SIZE,
+            m_session->getCurrentBar(), m_session->snapshot().dailyIndex,
+            m_session->snapshot().stockCode, m_session->snapshot().currentPeriod,
+            m_session->snapshot().board);
+        if (result.success)
+            m_accountMgr->updateAfterTrade(m_activeAccountId, result, TradeDirection::SELL,
+                m_session->snapshot().dailyIndex);
+    }
+    stopTraining();
+    if (m_painter)
+        m_painter->setData({});
+}
+
+QVariantMap AppController::getStockStats(const QString& accountId) {
+    QVariantMap map;
+    auto q = m_db.getTradeRecords(accountId.toStdString());
+    QMap<QString, int> stockTradeCounts;
+    while (q.next()) {
+        QString code = q.value("stock_code").toString();
+        stockTradeCounts[code]++;
+        QVariantMap sm;
+        sm["stockCode"] = code;
+        sm["tradeCount"] = stockTradeCounts[code];
+        map[code] = sm;
+    }
+    return map;
+}
+
 void AppController::saveConfig() {
     m_config.save("config.json");
 }
@@ -282,6 +326,33 @@ int AppController::totalDays() const {
 QString AppController::revealInfo() const {
     if (m_blindMode || !m_session) return "训练中...";
     return QString::fromStdString(m_session->revealStock());
+}
+
+QString AppController::currentPrice() const {
+    if (!m_session) return "--";
+    return QString::number(m_session->getCurrentBar().close, 'f', 2);
+}
+
+double AppController::priceChange() const {
+    if (!m_session || m_session->getVisibleBars().size() < 2) return 0;
+    const auto& bars = m_session->getVisibleBars();
+    double prev = bars[bars.size() - 2].close;
+    double curr = bars.back().close;
+    if (prev < 0.001) return 0;
+    return (curr - prev) / prev * 100.0;
+}
+
+QString AppController::currentPeriodLabel() const {
+    if (!m_session) return "日线";
+    switch (m_session->snapshot().currentPeriod) {
+        case KLinePeriod::WEEKLY: return "周线";
+        case KLinePeriod::DAILY: return "日线";
+        case KLinePeriod::MIN60: return "60分钟";
+        case KLinePeriod::MIN30: return "30分钟";
+        case KLinePeriod::MIN15: return "15分钟";
+        case KLinePeriod::MIN5: return "5分钟";
+        default: return "日线";
+    }
 }
 
 QVariantList AppController::accountList() {

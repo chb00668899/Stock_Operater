@@ -126,16 +126,19 @@ bool TrainingSession::advance() {
         m_snapshot.currentPeriod == KLinePeriod::WEEKLY) {
         m_snapshot.dailyIndex++;
         m_snapshot.elapsedTradingDays++;
-    } else {
-        // Minute level: advance one bar
-        int barsPerDay = constants::TRADING_MINUTES_PER_DAY
-                        / periodToMinutes(m_snapshot.currentPeriod);
+    } else if (!m_dataMin1.empty()) {
+        int factor = periodToMinutes(m_snapshot.currentPeriod);
+        int barsPerDay = constants::TRADING_MINUTES_PER_DAY / factor;
         m_snapshot.intradayIndex++;
         if (m_snapshot.intradayIndex >= barsPerDay) {
             m_snapshot.intradayIndex = 0;
             m_snapshot.dailyIndex++;
             m_snapshot.elapsedTradingDays++;
         }
+    } else {
+        // No minute data, advance daily instead
+        m_snapshot.dailyIndex++;
+        m_snapshot.elapsedTradingDays++;
     }
 
     rebuildVisibleBars();

@@ -25,6 +25,10 @@ class AppController : public QObject {
     Q_PROPERTY(int pendingLots READ pendingLots NOTIFY stateChanged)
     // Training state properties
     Q_PROPERTY(bool blindMode READ blindMode NOTIFY blindModeChanged)
+    Q_PROPERTY(bool trainingActive READ trainingActive NOTIFY trainingActiveChanged)
+    Q_PROPERTY(QString currentPrice READ currentPrice NOTIFY stateChanged)
+    Q_PROPERTY(double priceChange READ priceChange NOTIFY stateChanged)
+    Q_PROPERTY(QString currentPeriodLabel READ currentPeriodLabel NOTIFY stateChanged)
     Q_PROPERTY(int elapsedDays READ elapsedDays NOTIFY stateChanged)
     Q_PROPERTY(int totalDays READ totalDays NOTIFY stateChanged)
     Q_PROPERTY(QString revealInfo READ revealInfo NOTIFY revealChanged)
@@ -47,6 +51,10 @@ public:
     bool canSell() const;
     int pendingLots() const { return m_pendingLots; }
     bool blindMode() const { return m_blindMode; }
+    bool trainingActive() const { return m_session != nullptr && m_blindMode; }
+    QString currentPrice() const;
+    double priceChange() const;
+    QString currentPeriodLabel() const;
     int elapsedDays() const;
     int totalDays() const;
     QString revealInfo() const;
@@ -67,6 +75,8 @@ public:
     Q_INVOKABLE void toggleMAPeriod(int period);
     Q_INVOKABLE void selectIndicator(const QString& name);
     Q_INVOKABLE QVariantMap getStats(const QString& accountId);
+    Q_INVOKABLE void liquidateAndStop();
+    Q_INVOKABLE QVariantMap getStockStats(const QString& accountId);
     Q_INVOKABLE void saveConfig();
     Q_INVOKABLE void bindPainter(KLinePainter* painter);
 
@@ -78,6 +88,7 @@ signals:
     void stateChanged();
     void accountsChanged();
     void blindModeChanged();
+    void trainingActiveChanged();
     void revealChanged();
     void tradesChanged();
     void trainingFinished();

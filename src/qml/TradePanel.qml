@@ -19,6 +19,7 @@ Rectangle {
             id: accountCombo
             Layout.fillWidth: true
             model: appController.accountList
+            textRole: "name"
             onCurrentIndexChanged: appController.selectAccount(currentIndex)
         }
 

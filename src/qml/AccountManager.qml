@@ -34,9 +34,10 @@ Dialog {
                 anchors.fill: parent
                 clip: true
                 model: appController.accountList
-                delegate: ItemDelegate {
-                    width: parent.width
+                delegate: RowLayout {
+                    width: parent.width - 20
                     Column {
+                        Layout.fillWidth: true
                         Text { text: modelData.name; font.bold: true; color: "#fff" }
                         Text { text: modelData.description; color: "#888";
                             visible: modelData.description !== "" }
@@ -45,10 +46,13 @@ Dialog {
                             color: modelData.totalReturn >= 0 ? "#ff4444" : "#44ff44"
                         }
                     }
-                    onClicked: appController.selectAccount(modelData.id)
-                    SwipeDelegate {
-                        anchors.right: parent.right
+                    Button {
+                        text: "选择"
+                        onClicked: appController.selectAccount(modelData.id)
+                    }
+                    Button {
                         text: "删除"
+                        palette.button: "#aa3333"
                         onClicked: appController.deleteAccount(modelData.id)
                     }
                 }

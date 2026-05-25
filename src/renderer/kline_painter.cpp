@@ -64,8 +64,9 @@ int KLinePainter::visibleStart() const {
     return start;
 }
 int KLinePainter::visibleCount() const {
-    if (m_zoom <= 1.0) return m_visibleCount;
-    return std::min(m_visibleCount, std::max(10, (int)(width() / (m_candleWidth + m_candleSpacing))));
+    int maxFit = static_cast<int>(width() / (m_candleWidth + m_candleSpacing));
+    if (maxFit < 10) maxFit = 10;
+    return std::min(m_visibleCount, maxFit);
 }
 
 void KLinePainter::wheelEvent(QWheelEvent* event) {

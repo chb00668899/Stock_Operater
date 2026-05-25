@@ -23,7 +23,7 @@ public:
     bool deleteAccount(const std::string& id);
     bool getAccountState(const std::string& id, AccountState& state) const;
     bool updateAfterTrade(const std::string& id, const TradeResult& result,
-                           TradeDirection dir);
+                           TradeDirection dir, int currentDay);
     AccountStats computeStats(const std::string& id) const;
     bool saveSession(const std::string& accountId,
                      const std::string& stockCode,

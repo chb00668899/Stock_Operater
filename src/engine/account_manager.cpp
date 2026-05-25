@@ -32,7 +32,7 @@ bool AccountManager::getAccountState(const std::string& id,
 
 bool AccountManager::updateAfterTrade(const std::string& id,
                                        const TradeResult& result,
-                                       TradeDirection dir) {
+                                       TradeDirection dir, int currentDay) {
     AccountState state;
     if (!getAccountState(id, state)) return false;
 
@@ -45,6 +45,7 @@ bool AccountManager::updateAfterTrade(const std::string& id,
         state.costBasis = state.holdings > 0
             ? totalCost / state.holdings : 0.0;
         state.cash -= (amount + cost);
+        state.holdingBuyDay = currentDay;
     } else {
         state.holdings -= result.record.volume;
         if (state.holdings == 0) {

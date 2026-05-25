@@ -100,16 +100,18 @@ void TrainingSession::rebuildVisibleBars() {
     } else {
         // Minute-level period: merge from 1-minute data
         int factor = periodToMinutes(m_snapshot.currentPeriod);
-        auto merged = BarMerger::merge(m_dataMin1, factor,
-                                        constants::TRADING_MINUTES_PER_DAY);
-        // Calculate visible bars based on daily index
-        int barsPerDay = constants::TRADING_MINUTES_PER_DAY / factor;
-        int visibleIdx = m_snapshot.dailyIndex * barsPerDay
-                        + m_snapshot.intradayIndex;
-        if (visibleIdx >= static_cast<int>(merged.size()))
-            visibleIdx = static_cast<int>(merged.size()) - 1;
-        if (visibleIdx >= 0)
-            m_data.assign(merged.begin(), merged.begin() + visibleIdx + 1);
+        if (!m_dataMin1.empty()) {
+            auto merged = BarMerger::merge(m_dataMin1, factor,
+                                            constants::TRADING_MINUTES_PER_DAY);
+            // Calculate visible bars based on daily index
+            int barsPerDay = constants::TRADING_MINUTES_PER_DAY / factor;
+            int visibleIdx = m_snapshot.dailyIndex * barsPerDay
+                            + m_snapshot.intradayIndex;
+            if (visibleIdx >= static_cast<int>(merged.size()))
+                visibleIdx = static_cast<int>(merged.size()) - 1;
+            if (visibleIdx >= 0)
+                m_data.assign(merged.begin(), merged.begin() + visibleIdx + 1);
+        }
     }
 
     m_snapshot.visibleBars = m_data.size();
@@ -158,13 +160,13 @@ const std::vector<KLineBar>& TrainingSession::getVisibleBars() const {
 
 const KLineBar& TrainingSession::getCurrentBar() const {
     static KLineBar empty;
-    if (m_data.empty()) return empty;
+    if (m_data.empty()) { empty = KLineBar{}; return empty; }
     return m_data.back();
 }
 
 const KLineBar& TrainingSession::getPrevBar() const {
     static KLineBar empty;
-    if (m_data.size() < 2) return empty;
+    if (m_data.size() < 2) { empty = KLineBar{}; return empty; }
     return m_data[m_data.size() - 2];
 }
 

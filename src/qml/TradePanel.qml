@@ -90,13 +90,14 @@ Rectangle {
         GroupBox {
             title: "最近交易"
             Layout.fillWidth: true
-            Layout.fillHeight: true
+            Layout.preferredHeight: 150
             ListView {
+                id: recentTradesList
                 anchors.fill: parent
                 clip: true
                 model: appController.recentTrades
                 delegate: RowLayout {
-                    width: parent.width
+                    width: recentTradesList.width - 10
                     Label {
                         text: modelData.dir === "BUY" ? "B" : "S"
                         color: modelData.dir === "BUY" ? "#ff4444" : "#44ff44"
@@ -104,12 +105,6 @@ Rectangle {
                     }
                     Label { text: modelData.volume + "股"; color: "#aaa" }
                     Label { text: "@" + modelData.price; color: "#fff" }
-                    Item { Layout.fillWidth: true }
-                    Label {
-                        visible: modelData.dir === "SELL"
-                        text: modelData.pnl >= 0 ? "+¥" + modelData.pnl : "-¥" + Math.abs(modelData.pnl)
-                        color: modelData.pnl >= 0 ? "#ff4444" : "#44ff44"
-                    }
                 }
             }
         }
@@ -118,7 +113,10 @@ Rectangle {
         Button {
             text: "查看统计"
             Layout.fillWidth: true
-            onClicked: statsDialog.open()
+            onClicked: {
+                var d = mainWindow.statsDialog || null;
+                if (d) d.open();
+            }
         }
     }
 }

@@ -11,6 +11,31 @@ ApplicationWindow {
     title: "股票操盘手训练"
     color: "#121216"
 
+    property alias statsDialog: statsDialog_inner
+    property alias accountDialog: accountDialog_inner
+
+    Component.onCompleted: {
+        x = (Screen.width - width) / 2
+        y = (Screen.height - height) / 2
+    }
+
+    Connections {
+        target: appController
+        function onErrorOccurred(message) {
+            errorDialog.text = message
+            errorDialog.open()
+        }
+    }
+
+    // Error dialog
+    Dialog {
+        id: errorDialog
+        title: "错误"
+        property alias text: errorLabel.text
+        Label { id: errorLabel; text: ""; wrapMode: Text.WordWrap; width: 300 }
+        standardButtons: Dialog.Ok
+    }
+
     menuBar: MenuBar {
         Menu {
             title: "帐户"
@@ -110,13 +135,13 @@ ApplicationWindow {
     }
 
     // Account management dialog (placeholder - fully defined in AccountManager.qml)
-    AccountManager { id: accountDialog }
+    AccountManager { id: accountDialog_inner }
 
     // Settings dialog
     SettingsDialog { id: settingsDialog }
 
     // Statistics dialog
-    StatisticsView { id: statsDialog }
+    StatisticsView { id: statsDialog_inner }
 
     // About dialog
     Dialog {

@@ -135,7 +135,7 @@ void AppController::executeTrade(const QString& dir, int lots) {
         return;
     }
 
-    m_accountMgr->updateAfterTrade(m_activeAccountId, result, td);
+    m_accountMgr->updateAfterTrade(m_activeAccountId, result, td, m_session->snapshot().dailyIndex);
     m_recentTrades.push_back(result.record);
     if (m_recentTrades.size() > 20)
         m_recentTrades.erase(m_recentTrades.begin());

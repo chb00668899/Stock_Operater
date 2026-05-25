@@ -25,7 +25,6 @@ int TrainingSession::periodToMinutes(KLinePeriod p) {
 
 void TrainingSession::loadAllLevels(const std::string& market,
                                      const std::string& code) {
-    // Try cache first for daily
     CacheKey dailyKey{market, code, KLinePeriod::DAILY};
     auto* cached = m_cache.get(dailyKey);
     if (cached) {
@@ -36,7 +35,6 @@ void TrainingSession::loadAllLevels(const std::string& market,
             m_cache.put(dailyKey, m_dataDaily);
     }
 
-    // Try cache for 1-minute data
     CacheKey minKey{market, code, KLinePeriod::MIN1};
     auto* minCached = m_cache.get(minKey);
     if (minCached) {
@@ -46,6 +44,55 @@ void TrainingSession::loadAllLevels(const std::string& market,
         if (!m_dataMin1.empty())
             m_cache.put(minKey, m_dataMin1);
     }
+
+    computeMinuteAlignment();
+}
+
+void TrainingSession::computeMinuteAlignment() {
+    m_dataMin1Daily.clear();
+    m_minDailyOffset = 0;
+    if (m_dataMin1.empty() || m_dataDaily.empty()) return;
+
+    // Merge 1-minute data to daily level
+    m_dataMin1Daily = BarMerger::merge(m_dataMin1,
+        constants::TRADING_MINUTES_PER_DAY,
+        constants::TRADING_MINUTES_PER_DAY);
+    if (m_dataMin1Daily.empty()) return;
+
+    // Align by matching closing prices: find where min1Daily[-1] matches daily[?]
+    double targetClose = m_dataDaily.back().close;
+    int bestMatch = -1;
+    double bestDiff = 1e9;
+
+    // Search last 30 bars of daily data for a match with min1Daily's last bar
+    int searchStart = std::max(0, (int)m_dataDaily.size() - 30);
+    for (int i = (int)m_dataDaily.size() - 1; i >= searchStart; --i) {
+        double diff = std::abs(m_dataDaily[i].close - targetClose);
+        if (diff < bestDiff) {
+            bestDiff = diff;
+            bestMatch = i;
+        }
+    }
+    // min1Daily's last close matches daily[bestMatch], but it should match daily.back()
+    // If bestMatch != daily.size()-1, we need to extend the search
+    // Actually: compare min1Daily's last close with daily's candidates
+    double min1LastClose = m_dataMin1Daily.back().close;
+    bestMatch = -1; bestDiff = 1e9;
+    for (int i = (int)m_dataDaily.size() - 1; i >= searchStart; --i) {
+        double diff = std::abs(m_dataDaily[i].close - min1LastClose);
+        if (diff < bestDiff) {
+            bestDiff = diff;
+            bestMatch = i;
+        }
+    }
+
+    // offsetDays = how many daily bars exist BEFORE minute data starts
+    // daily[bestMatch] corresponds to min1Daily.last()
+    // So daily.size() - 1 - bestMatch daily bars come after the minute data's last day
+    // Minute data covers days: bestMatch - (min1Daily.size() - 1) through bestMatch
+    m_minDailyOffset = std::max(0,
+        (int)m_dataDaily.size() - (int)m_dataMin1Daily.size()
+        - ((int)m_dataDaily.size() - 1 - bestMatch));
 }
 
 bool TrainingSession::initialize(int trainingDays) {
@@ -98,23 +145,42 @@ void TrainingSession::rebuildVisibleBars() {
             weekIdx = static_cast<int>(weekly.size()) - 1;
         m_data.assign(weekly.begin(), weekly.begin() + weekIdx + 1);
     } else {
-        // Minute-level period: generate synthetic bars from daily OHLC data.
-        // Each daily bar expands to barsPerDay identical bars.
-        // This ensures perfect alignment between all periods.
+        // Minute-level: use real minute data with proper alignment
         int factor = periodToMinutes(m_snapshot.currentPeriod);
         int barsPerDay = constants::TRADING_MINUTES_PER_DAY / factor;
-        int totalDaily = m_snapshot.dailyIndex + 1;
-        m_data.reserve(static_cast<size_t>(totalDaily) * barsPerDay);
-        for (int d = 0; d < totalDaily; ++d) {
-            for (int m = 0; m < barsPerDay; ++m) {
-                m_data.push_back(m_dataDaily[d]);
+
+        // Build visible bars: history days as daily bars + aligned minute bars
+        m_data.clear();
+        int totalDays = m_snapshot.dailyIndex + 1;
+
+        for (int d = 0; d < totalDays; ++d) {
+            int alignedDay = d - m_minDailyOffset;
+            if (alignedDay < 0 || m_dataMin1Daily.empty()) {
+                // Before minute data starts: expand daily bar into barsPerDay copies
+                for (int m = 0; m < barsPerDay; ++m)
+                    m_data.push_back(m_dataDaily[d]);
+            } else if (alignedDay < static_cast<int>(m_dataMin1Daily.size())) {
+                // Within minute data range: use real minute bars
+                size_t base = static_cast<size_t>(alignedDay)
+                    * constants::TRADING_MINUTES_PER_DAY;
+                auto mergedDay = BarMerger::merge(
+                    std::vector<KLineBar>(
+                        m_dataMin1.begin() + base,
+                        m_dataMin1.begin() + base + constants::TRADING_MINUTES_PER_DAY),
+                    factor, constants::TRADING_MINUTES_PER_DAY);
+                for (const auto& bar : mergedDay)
+                    m_data.push_back(bar);
+            } else {
+                // Past minute data range: expand daily bar
+                for (int m = 0; m < barsPerDay; ++m)
+                    m_data.push_back(m_dataDaily[d]);
             }
         }
-        // Trim to intraday position
-        size_t total = static_cast<size_t>(m_snapshot.dailyIndex) * barsPerDay
-                       + m_snapshot.intradayIndex + 1;
-        if (total < m_data.size())
-            m_data.resize(total);
+        // Trim to intradayIndex if on current day
+        size_t expectedSize = static_cast<size_t>(totalDays - 1) * barsPerDay
+                              + m_snapshot.intradayIndex + 1;
+        if (expectedSize < m_data.size())
+            m_data.resize(expectedSize);
     }
 
     m_snapshot.visibleBars = m_data.size();

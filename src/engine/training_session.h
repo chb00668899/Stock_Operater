@@ -70,11 +70,14 @@ private:
     TrainingStateSnapshot m_snapshot;
     FinishCallback m_onFinished;
 
-    std::vector<KLineBar> m_data;       // current period bars (visible window)
-    std::vector<KLineBar> m_dataDaily;  // full daily bars
-    std::vector<KLineBar> m_dataMin1;   // full 1-minute bars
+    std::vector<KLineBar> m_data;         // current period bars (visible window)
+    std::vector<KLineBar> m_dataDaily;    // full daily bars
+    std::vector<KLineBar> m_dataMin1;     // full 1-minute bars
+    std::vector<KLineBar> m_dataMin1Daily; // minute data merged to daily level
+    int m_minDailyOffset = 0;              // daily bars ahead of minute data start
 
     void loadAllLevels(const std::string& market, const std::string& code);
     void rebuildVisibleBars();
+    void computeMinuteAlignment();
     static int periodToMinutes(KLinePeriod p);
 };

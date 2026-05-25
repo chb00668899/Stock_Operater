@@ -24,6 +24,9 @@ qt_add_executable(StockTrainer
     utils/random.cpp
 )
 
+set_target_properties(StockTrainer PROPERTIES
+    WIN32_EXECUTABLE TRUE
+)
 target_include_directories(StockTrainer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(StockTrainer PRIVATE
     Qt6::Core Qt6::Quick Qt6::Qml Qt6::Sql Qt6::Widgets Qt6::QuickControls2

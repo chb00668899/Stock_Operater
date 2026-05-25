@@ -5,6 +5,7 @@ import QtQuick.Window
 
 ApplicationWindow {
     id: mainWindow
+    visible: true
     width: 1400
     height: 900
     title: "股票操盘手训练"

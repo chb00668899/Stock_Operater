@@ -22,6 +22,7 @@ void KLinePainter::setZoomLevel(double z) {
 
 void KLinePainter::setScrollOffset(int o) {
     m_scrollOffset = o;
+    m_autoScroll = false;
     emit scrollChanged();
     update();
 }
@@ -42,6 +43,7 @@ void KLinePainter::setData(const std::vector<KLineBar>& bars) {
     m_bars = bars;
     m_visibleCount = static_cast<int>(bars.size());
     m_scrollOffset = 0;
+    m_autoScroll = true;
     update();
 }
 
@@ -51,8 +53,10 @@ void KLinePainter::setVisibleCount(int c) { m_visibleCount = std::min(c, (int)m_
 
 int KLinePainter::visibleStart() const {
     int count = visibleCount();
-    // Paint right-aligned: last visible bar is always the latest revealed bar.
-    // m_scrollOffset shifts the view LEFT (negative) to pan into history.
+    if (m_autoScroll) {
+        // Right-aligned: last bar at right edge
+        return std::max(0, m_visibleCount - count);
+    }
     int start = m_visibleCount - count + m_scrollOffset;
     if (start < 0) start = 0;
     if (start + count > m_visibleCount) start = m_visibleCount - count;
@@ -79,14 +83,38 @@ void KLinePainter::mouseDoubleClickEvent(QMouseEvent* event) {
 }
 
 void KLinePainter::mouseMoveEvent(QMouseEvent* event) {
-    // Left for compatibility — actual tracking uses hoverMoveEvent
+    if (m_crosshair) {
+        setCrosshairPos(event->position());
+    } else if (m_dragging) {
+        double dx = m_dragStart.x() - event->position().x();
+        double step = std::max(1.0, m_candleWidth + m_candleSpacing);
+        int barsMoved = (int)(dx / step);
+        setScrollOffset(m_dragStartOffset + barsMoved);
+    }
     m_lastMousePos = event->position();
     event->accept();
 }
 
 void KLinePainter::mousePressEvent(QMouseEvent* event) {
-    if (event->button() == Qt::RightButton) {
-        // Signal for context menu — handled in QML
+    if (event->button() == Qt::LeftButton && !m_crosshair) {
+        // Start drag for panning
+        m_dragging = true;
+        m_dragStart = event->position();
+        m_dragStartOffset = m_scrollOffset;
+    }
+    event->accept();
+}
+
+void KLinePainter::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && m_dragging) {
+        m_dragging = false;
+        // If dragged far enough, stay; otherwise it was a click
+        double dx = event->position().x() - m_dragStart.x();
+        if (std::abs(dx) < 3) {
+            // It was just a click, not a drag - restore
+            setScrollOffset(m_dragStartOffset);
+            m_autoScroll = true;
+        }
     }
     event->accept();
 }
@@ -209,20 +237,24 @@ void KLinePainter::paintTradeMarkers(QPainter* p, const QRect& rect) {
 
         int i = barIdx - start;
         double cx = rect.left() + i * step + m_candleWidth / 2;
-        double py = toScreenY(m_bars[barIdx].close, rect);
+        const auto& bar = m_bars[barIdx];
 
         p->setPen(Qt::NoPen);
         if (isBuy) {
-            // Upward triangle (▲) below the candle, red
-            p->setBrush(QColor(255, 50, 50));
-            double bx = cx - 5, by = py + 6;
+            // Up triangle AT the candle's LOW, red
+            p->setBrush(QColor(255, 50, 50, 220));
+            double py = toScreenY(bar.low, rect);
+            double bx = cx - 5;
+            double by = py + 8;
             QPolygonF tri;
             tri << QPointF(bx, by) << QPointF(bx + 10, by) << QPointF(cx, by - 7);
             p->drawPolygon(tri);
         } else {
-            // Downward triangle (▼) above the candle, green
-            p->setBrush(QColor(50, 255, 50));
-            double bx = cx - 5, by = py - 6;
+            // Down triangle AT the candle's HIGH, green
+            p->setBrush(QColor(50, 255, 50, 220));
+            double py = toScreenY(bar.high, rect);
+            double bx = cx - 5;
+            double by = py - 8;
             QPolygonF tri;
             tri << QPointF(bx, by) << QPointF(bx + 10, by) << QPointF(cx, by + 7);
             p->drawPolygon(tri);

@@ -64,17 +64,6 @@ void AppController::startTraining(int days) {
     emit trainingActiveChanged();
     emit tradesChanged();
     updateState();
-
-    m_session->onFinished([this]() {
-        // Calculate return for the session
-        AccountState state;
-        m_accountMgr->getAccountState(m_activeAccountId, state);
-        double returnRate = (state.cash - constants::INITIAL_CAPITAL)
-                          / constants::INITIAL_CAPITAL * 100.0;
-        m_accountMgr->saveSession(m_activeAccountId,
-            m_session->revealStock(),
-            m_session->snapshot().totalTradingDays, returnRate);
-    });
 }
 
 void AppController::stopTraining() {
@@ -93,25 +82,42 @@ void AppController::advance() {
     refreshPainterData();
 
     if (m_session->snapshot().state == TrainingState::FINISHED) {
-        // Force liquidate first
+        // Auto-liquidate
         if (m_currentState.holdings > 0) {
             int lots = m_currentState.holdings / constants::LOT_SIZE;
             if (lots > 0) {
-                TradeResult r = m_engine->sell(m_currentState, lots * constants::LOT_SIZE,
-                    m_session->getCurrentBar(), m_session->snapshot().dailyIndex,
-                    m_session->snapshot().stockCode, m_session->snapshot().currentPeriod,
+                TradeResult result = m_engine->sell(m_currentState,
+                    lots * constants::LOT_SIZE,
+                    m_session->getCurrentBar(),
+                    m_session->snapshot().dailyIndex,
+                    m_session->snapshot().stockCode,
+                    m_session->snapshot().currentPeriod,
                     m_session->snapshot().board);
-                if (r.success)
-                    m_accountMgr->updateAfterTrade(m_activeAccountId, r, TradeDirection::SELL,
-                        m_session->snapshot().dailyIndex);
+                if (result.success) {
+                    m_accountMgr->updateAfterTrade(m_activeAccountId, result,
+                        TradeDirection::SELL, m_session->snapshot().dailyIndex);
+                    m_recentTrades.push_back(result.record);
+                    if (m_recentTrades.size() > 20)
+                        m_recentTrades.erase(m_recentTrades.begin());
+                    emit tradesChanged();
+                }
             }
         }
         m_blindMode = false;
-        m_painter->setBlindMode(false);
+        if (m_painter) m_painter->setBlindMode(false);
         emit blindModeChanged();
         emit revealChanged();
         emit trainingFinished();
         emit trainingActiveChanged();
+        updateState();
+
+        // Save session record
+        AccountState state;
+        m_accountMgr->getAccountState(m_activeAccountId, state);
+        double returnRate = sessionPnLPct();
+        m_accountMgr->saveSession(m_activeAccountId,
+            m_session->revealStock(),
+            m_session->snapshot().totalTradingDays, returnRate);
     }
     updateState();
 }

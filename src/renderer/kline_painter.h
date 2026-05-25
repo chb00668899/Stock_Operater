@@ -59,6 +59,7 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void hoverMoveEvent(QHoverEvent* event) override;
 
@@ -79,6 +80,10 @@ private:
     QPointF m_lastMousePos;
     std::vector<std::pair<int, bool>> m_tradeMarkers;
     int m_trainingStartBar = -1;
+    bool m_autoScroll = true;
+    bool m_dragging = false;
+    QPointF m_dragStart;
+    int m_dragStartOffset = 0;
 
     double m_priceMin = 0, m_priceMax = 100;
     double m_candleWidth = 6;

@@ -115,7 +115,7 @@ private:
     bool m_blindMode = true;
     std::vector<TradeRecord> m_recentTrades;
     int m_pendingLots = 0;
-    double m_sessionInitialCash = 0.0;
+    double m_sessionInitialTotalAssets = 0.0;
     double m_sessionPnL = 0.0;
 
     void updateState();

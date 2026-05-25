@@ -98,21 +98,28 @@ void TrainingSession::rebuildVisibleBars() {
             weekIdx = static_cast<int>(weekly.size()) - 1;
         m_data.assign(weekly.begin(), weekly.begin() + weekIdx + 1);
     } else {
-        // Minute-level period: merge from 1-minute data
+        // Minute-level period
         int factor = periodToMinutes(m_snapshot.currentPeriod);
+        int barsPerDay = constants::TRADING_MINUTES_PER_DAY / factor;
         if (!m_dataMin1.empty()) {
+            // Align minute data to daily data by computing the day offset
+            int mergedDays = static_cast<int>(m_dataMin1.size()) / constants::TRADING_MINUTES_PER_DAY;
+            int dailyDays = static_cast<int>(m_dataDaily.size());
+            int offsetDays = dailyDays - mergedDays;
+            if (offsetDays < 0) offsetDays = 0;
+
             auto merged = BarMerger::merge(m_dataMin1, factor,
                                             constants::TRADING_MINUTES_PER_DAY);
-            // Calculate visible bars based on daily index
-            int barsPerDay = constants::TRADING_MINUTES_PER_DAY / factor;
-            int visibleIdx = m_snapshot.dailyIndex * barsPerDay
-                            + m_snapshot.intradayIndex;
+            int alignedDailyIdx = m_snapshot.dailyIndex - offsetDays;
+            if (alignedDailyIdx < 0) alignedDailyIdx = 0;
+
+            int visibleIdx = alignedDailyIdx * barsPerDay + m_snapshot.intradayIndex;
             if (visibleIdx >= static_cast<int>(merged.size()))
                 visibleIdx = static_cast<int>(merged.size()) - 1;
             if (visibleIdx >= 0)
                 m_data.assign(merged.begin(), merged.begin() + visibleIdx + 1);
         } else {
-            // Fallback: use daily data at same index
+            // No minute data: show daily bars
             m_data.assign(m_dataDaily.begin(), m_dataDaily.begin() + m_snapshot.dailyIndex + 1);
         }
     }

@@ -124,12 +124,13 @@ void KLinePainter::paint(QPainter* p) {
     if (m_bars.empty()) return;
 
     int mainH = (int)(h * 0.62);
-    int volH = m_showVolume ? (int)(h * 0.18) : 0;
+    int volH = m_showVolume ? (int)(h * 0.20) : 0;
     int indH = m_showIndicator ? h - mainH - volH : 0;
 
     QRect mainRect(40, 0, w - 40, mainH);
     autoFitViewport(mainRect);
     paintCandles(p, mainRect);
+    paintTradeMarkers(p, mainRect);
     paintMA(p, mainRect);
     paintPriceAxis(p, mainRect);
 
@@ -172,8 +173,55 @@ void KLinePainter::paintCandles(QPainter* p, const QRect& rect) {
     }
 }
 
+void KLinePainter::addTradeMarker(int barIndex, bool isBuy) {
+    m_tradeMarkers.push_back({barIndex, isBuy});
+    update();
+}
+
+void KLinePainter::clearTradeMarkers() {
+    m_tradeMarkers.clear();
+    update();
+}
+
+void KLinePainter::paintTradeMarkers(QPainter* p, const QRect& rect) {
+    if (m_tradeMarkers.empty() || m_bars.empty()) return;
+    int start = visibleStart();
+    int count = std::min(visibleCount(), (int)m_bars.size() - start);
+    double cw = m_candleWidth;
+    double gap = m_candleSpacing;
+    double step = cw + gap;
+
+    for (const auto& marker : m_tradeMarkers) {
+        int barIdx = marker.first;
+        bool isBuy = marker.second;
+        if (barIdx < start || barIdx >= start + count) continue;
+        if (barIdx >= (int)m_bars.size()) continue;
+
+        int i = barIdx - start;
+        double x = rect.left() + i * step + gap + cw / 2;
+        const auto& bar = m_bars[barIdx];
+
+        QColor color = isBuy ? QColor(255, 50, 50) : QColor(50, 255, 50);
+        p->setPen(QPen(color, 1));
+        p->setBrush(color);
+
+        if (isBuy) {
+            double y = toScreenY(bar.low, rect) + 10;
+            QPolygonF tri;
+            tri << QPointF(x, y + 8) << QPointF(x - 5, y) << QPointF(x + 5, y);
+            p->drawPolygon(tri);
+        } else {
+            double y = toScreenY(bar.high, rect) - 10;
+            QPolygonF tri;
+            tri << QPointF(x, y - 8) << QPointF(x - 5, y) << QPointF(x + 5, y);
+            p->drawPolygon(tri);
+        }
+    }
+}
+
 void KLinePainter::paintMA(QPainter* p, const QRect& rect) {
     if (!m_ma || m_bars.empty()) return;
+    p->setRenderHint(QPainter::Antialiasing, false);
     auto output = m_ma->compute(m_bars);
     int start = visibleStart();
     int count = std::min(visibleCount(), (int)m_bars.size() - start);
@@ -203,6 +251,7 @@ void KLinePainter::paintMA(QPainter* p, const QRect& rect) {
         }
         p->drawPath(path);
     }
+    p->setRenderHint(QPainter::Antialiasing, true);
 }
 
 void KLinePainter::paintVolume(QPainter* p, const QRect& rect) {
@@ -279,6 +328,7 @@ void KLinePainter::paintVolume(QPainter* p, const QRect& rect) {
 
 void KLinePainter::paintIndicator(QPainter* p, const QRect& rect) {
     if (!m_subIndicator || m_bars.empty()) return;
+    p->setRenderHint(QPainter::Antialiasing, false);
     int start = visibleStart();
     int count = std::min(visibleCount(), (int)m_bars.size() - start);
     double step = m_candleWidth + m_candleSpacing;
@@ -350,6 +400,31 @@ void KLinePainter::paintIndicator(QPainter* p, const QRect& rect) {
     p->setPen(QColor(160, 160, 160));
     p->drawText(static_cast<int>(rect.left() + 4), static_cast<int>(rect.top() + 12),
                 m_subIndicator->name());
+    p->setRenderHint(QPainter::Antialiasing, true);
+    paintIndicatorValues(p, rect);
+}
+
+void KLinePainter::paintIndicatorValues(QPainter* p, const QRect& rect) {
+    if (!m_subIndicator || m_bars.empty()) return;
+    auto output = m_subIndicator->compute(m_bars);
+    int start = visibleStart();
+    int count = std::min(visibleCount(), (int)m_bars.size() - start);
+    int lastIdx = start + count - 1;
+    if (lastIdx < 0 || lastIdx >= (int)m_bars.size()) return;
+
+    QFont f;
+    f.setPixelSize(10);
+    p->setFont(f);
+    p->setPen(QColor(180, 180, 180));
+
+    int y = rect.top() + 24;
+    for (const auto& line : output.lines) {
+        if (lastIdx < (int)line.values.size() && !std::isnan(line.values[lastIdx])) {
+            p->drawText(static_cast<int>(rect.left() + 4), y,
+                QString("%1: %2").arg(line.label).arg(line.values[lastIdx], 0, 'f', 2));
+            y += 14;
+        }
+    }
 }
 
 void KLinePainter::paintPriceAxis(QPainter* p, const QRect& rect) {

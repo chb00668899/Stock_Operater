@@ -63,14 +63,15 @@ Item {
             Component.onCompleted: appController.bindPainter(klinePainter)
 
             // Right-click MA context menu
-            MouseArea {
-                anchors.fill: parent
+            TapHandler {
                 acceptedButtons: Qt.RightButton
-                propagateComposedEvents: true
-                onClicked: function(mouse) {
-                    if (mouse.button === Qt.RightButton) maMenu.popup()
-                }
+                onTapped: maMenu.popup()
             }
+
+            Keys.onEscapePressed: {
+                klinePainter.crosshair = false
+            }
+            focus: true
         }
     }
 
@@ -115,10 +116,4 @@ Item {
             onTriggered: appController.toggleMAPeriod(250)
         }
     }
-
-    // Keyboard shortcut for ESC to exit crosshair
-    Keys.onEscapePressed: {
-        klinePainter.crosshair = false
-    }
-    focus: true
 }

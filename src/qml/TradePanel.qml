@@ -62,14 +62,14 @@ Rectangle {
 
                 // Lot input
                 RowLayout {
-                    Label { text: "手数:"; color: "#aaa"; font.pixelSize: 12 }
+                    Label { text: "股数:"; color: "#aaa"; font.pixelSize: 12 }
                     TextField {
                         id: lotInput
                         Layout.fillWidth: true
                         Layout.preferredHeight: 28
                         font.pixelSize: 13
-                        validator: IntValidator { bottom: 1 }
-                        placeholderText: "手数"
+                        validator: IntValidator { bottom: 100 }
+                        placeholderText: "股数"
                     }
                 }
 
@@ -77,15 +77,15 @@ Rectangle {
                 RowLayout {
                     spacing: 3
                     Button { text: "1/5"; implicitWidth: 42; implicitHeight: 28; font.pixelSize: 11
-                        onClicked: { appController.calcFraction(0.2); lotInput.text = appController.pendingLots } }
+                        onClicked: { appController.calcFraction(0.2); lotInput.text = appController.pendingLots * 100 } }
                     Button { text: "1/4"; implicitWidth: 42; implicitHeight: 28; font.pixelSize: 11
-                        onClicked: { appController.calcFraction(0.25); lotInput.text = appController.pendingLots } }
+                        onClicked: { appController.calcFraction(0.25); lotInput.text = appController.pendingLots * 100 } }
                     Button { text: "1/3"; implicitWidth: 42; implicitHeight: 28; font.pixelSize: 11
-                        onClicked: { appController.calcFraction(0.333); lotInput.text = appController.pendingLots } }
+                        onClicked: { appController.calcFraction(0.333); lotInput.text = appController.pendingLots * 100 } }
                     Button { text: "1/2"; implicitWidth: 42; implicitHeight: 28; font.pixelSize: 11
-                        onClicked: { appController.calcFraction(0.5); lotInput.text = appController.pendingLots } }
+                        onClicked: { appController.calcFraction(0.5); lotInput.text = appController.pendingLots * 100 } }
                     Button { text: "全仓"; implicitWidth: 42; implicitHeight: 28; font.pixelSize: 11
-                        onClicked: { appController.calcFraction(1.0); lotInput.text = appController.pendingLots } }
+                        onClicked: { appController.calcFraction(1.0); lotInput.text = appController.pendingLots * 100 } }
                 }
 
                 // Next bar + Buy + Sell in one row
@@ -106,7 +106,7 @@ Rectangle {
                         font.pixelSize: 13; font.bold: true
                         enabled: appController.canBuy
                         palette.button: "#cc3333"
-                        onClicked: appController.executeTrade("BUY", parseInt(lotInput.text) || 0)
+                        onClicked: appController.executeTrade("BUY", Math.floor(parseInt(lotInput.text || 0) / 100))
                     }
                     Button {
                         text: "卖出"
@@ -115,7 +115,7 @@ Rectangle {
                         font.pixelSize: 13; font.bold: true
                         enabled: appController.canSell
                         palette.button: "#33aa33"
-                        onClicked: appController.executeTrade("SELL", parseInt(lotInput.text) || 0)
+                        onClicked: appController.executeTrade("SELL", Math.floor(parseInt(lotInput.text || 0) / 100))
                     }
                 }
             }

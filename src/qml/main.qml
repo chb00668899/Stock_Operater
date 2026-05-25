@@ -30,6 +30,9 @@ ApplicationWindow {
     Dialog {
         id: errorDialog
         title: "错误"
+        parent: Overlay.overlay
+        x: (mainWindow.width - width) / 2
+        y: (mainWindow.height - height) / 2
         property alias text: errorLabel.text
         Label { id: errorLabel; text: ""; wrapMode: Text.WordWrap; width: 300; color: "#ddd" }
         standardButtons: Dialog.Ok

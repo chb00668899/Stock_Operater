@@ -54,6 +54,7 @@ void AppController::startTraining(int days) {
     m_blindMode = true;
     m_recentTrades.clear();
     m_pendingLots = 0;
+    m_painter->clearTradeMarkers();
     m_painter->setBlindMode(true);
     refreshPainterData();
     emit blindModeChanged();
@@ -76,14 +77,11 @@ void AppController::startTraining(int days) {
 void AppController::stopTraining() {
     m_session.reset();
     m_blindMode = false;
-    m_recentTrades.clear();
-    if (m_painter) {
-        m_painter->setBlindMode(false);
-        m_painter->setData({});
-    }
+    if (m_painter) m_painter->setBlindMode(false);
     emit blindModeChanged();
     emit tradesChanged();
     emit trainingActiveChanged();
+    updateState();
 }
 
 void AppController::advance() {
@@ -92,12 +90,25 @@ void AppController::advance() {
     refreshPainterData();
 
     if (m_session->snapshot().state == TrainingState::FINISHED) {
+        // Force liquidate first
+        if (m_currentState.holdings > 0) {
+            int lots = m_currentState.holdings / constants::LOT_SIZE;
+            if (lots > 0) {
+                TradeResult r = m_engine->sell(m_currentState, lots * constants::LOT_SIZE,
+                    m_session->getCurrentBar(), m_session->snapshot().dailyIndex,
+                    m_session->snapshot().stockCode, m_session->snapshot().currentPeriod,
+                    m_session->snapshot().board);
+                if (r.success)
+                    m_accountMgr->updateAfterTrade(m_activeAccountId, r, TradeDirection::SELL,
+                        m_session->snapshot().dailyIndex);
+            }
+        }
         m_blindMode = false;
         m_painter->setBlindMode(false);
         emit blindModeChanged();
-        emit trainingActiveChanged();
         emit revealChanged();
         emit trainingFinished();
+        emit trainingActiveChanged();
     }
     updateState();
 }
@@ -147,6 +158,13 @@ void AppController::executeTrade(const QString& dir, int lots) {
     m_recentTrades.push_back(result.record);
     if (m_recentTrades.size() > 20)
         m_recentTrades.erase(m_recentTrades.begin());
+
+    // Add trade marker on chart
+    if (m_painter) {
+        int barIdx = m_session ? (int)m_session->getVisibleBars().size() - 1 : 0;
+        m_painter->addTradeMarker(barIdx, td == TradeDirection::BUY);
+    }
+
     emit tradesChanged();
     updateState();
 }
@@ -272,8 +290,6 @@ void AppController::liquidateAndStop() {
                 m_session->snapshot().dailyIndex);
     }
     stopTraining();
-    if (m_painter)
-        m_painter->setData({});
 }
 
 QVariantMap AppController::getStockStats(const QString& accountId) {

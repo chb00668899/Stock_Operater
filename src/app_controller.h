@@ -68,6 +68,7 @@ public:
     Q_INVOKABLE void switchPeriod(const QString& periodName);
     Q_INVOKABLE void executeTrade(const QString& dir, int lots);
     Q_INVOKABLE void calcFraction(double fraction);
+    Q_INVOKABLE int pendingShares() const { return m_pendingLots * 100; }
     Q_INVOKABLE void createAccount(const QString& name, const QString& desc);
     Q_INVOKABLE void deleteAccount(const QString& id);
     Q_INVOKABLE void selectAccount(const QString& id);

@@ -111,6 +111,9 @@ void TrainingSession::rebuildVisibleBars() {
                 visibleIdx = static_cast<int>(merged.size()) - 1;
             if (visibleIdx >= 0)
                 m_data.assign(merged.begin(), merged.begin() + visibleIdx + 1);
+        } else {
+            // Fallback: use daily data at same index
+            m_data.assign(m_dataDaily.begin(), m_dataDaily.begin() + m_snapshot.dailyIndex + 1);
         }
     }
 

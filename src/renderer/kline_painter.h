@@ -25,6 +25,8 @@ public:
     void setShowVolume(bool v) { m_showVolume = v; update(); }
     void setShowIndicator(bool v) { m_showIndicator = v; update(); }
     void setBlindMode(bool v) { m_blindMode = v; update(); }
+    void addTradeMarker(int barIndex, bool isBuy);
+    void clearTradeMarkers();
 
     QColor upColor() const { return m_upColor; }
     QColor downColor() const { return m_downColor; }
@@ -72,15 +74,18 @@ private:
     bool m_crosshair = false;
     QPointF m_crosshairPos;
     QPointF m_lastMousePos;
+    std::vector<std::pair<int, bool>> m_tradeMarkers;
 
     double m_priceMin = 0, m_priceMax = 100;
     double m_candleWidth = 6;
     double m_candleSpacing = 1;
 
     void paintCandles(QPainter* p, const QRect& rect);
+    void paintTradeMarkers(QPainter* p, const QRect& rect);
     void paintMA(QPainter* p, const QRect& rect);
     void paintVolume(QPainter* p, const QRect& rect);
     void paintIndicator(QPainter* p, const QRect& rect);
+    void paintIndicatorValues(QPainter* p, const QRect& rect);
     void paintPriceAxis(QPainter* p, const QRect& rect);
     void paintCrosshair(QPainter* p, const QRect& mainRect, const QRect& volRect, const QRect& indRect);
     void autoFitViewport(const QRect& rect);

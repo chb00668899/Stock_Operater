@@ -27,6 +27,7 @@ KLineBar TdxReader::parseDailyRecord(const uint8_t* data) {
     std::memcpy(&amount, data + 20, 4);
     std::memcpy(&volume, data + 24, 4);
 
+    bar.date  = rawDate;
     bar.open  = rawOpen / 100.0;
     bar.high  = rawHigh / 100.0;
     bar.low   = rawLow / 100.0;

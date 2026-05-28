@@ -18,6 +18,7 @@ enum class TrainingState {
 struct TrainingStateSnapshot {
     TrainingState state = TrainingState::IDLE;
     std::string stockCode;
+    std::string stockName;
     std::string market;
     BoardType board = BoardType::MAIN_BOARD;
     KLinePeriod currentPeriod = KLinePeriod::DAILY;
@@ -72,8 +73,8 @@ private:
 
     std::vector<KLineBar> m_data;         // current period bars (visible window)
     std::vector<KLineBar> m_dataDaily;    // full daily bars
-    std::vector<KLineBar> m_dataMin1;     // full 1-minute bars
-    std::vector<KLineBar> m_dataMin1Daily; // minute data merged to daily level
+    std::vector<KLineBar> m_dataMin5;     // full 5-minute bars (native lc5 from fzline/)
+    std::vector<KLineBar> m_dataMin5Daily; // 5-min data merged to daily level
     int m_minDailyOffset = 0;              // daily bars ahead of minute data start
 
     void loadAllLevels(const std::string& market, const std::string& code);

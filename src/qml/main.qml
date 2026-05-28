@@ -114,6 +114,7 @@ ApplicationWindow {
                 id: trainingDaysInput
                 from: 1; to: 1000
                 value: 60
+                editable: true
                 Layout.fillWidth: true
             }
             RowLayout {

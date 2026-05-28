@@ -5,8 +5,22 @@ import QtQuick.Layouts
 Dialog {
     id: root
     title: "偏好设置"
-    width: 420; height: 330
+    width: 420; height: 360
     background: Rectangle { color: "#22222e"; radius: 6 }
+
+    property var config: ({})
+
+    Component.onCompleted: {
+        var cfg = appController.getConfig()
+        if (cfg) {
+            config = cfg
+            tdxPathInput.text = cfg.tdxDataPath || "F:/new_tdx"
+            trainingDaysSpin.value = cfg.trainingDays || 60
+            excludeST.checked = cfg.excludeST !== false
+            excludeBJ.checked = cfg.excludeBJ !== false
+            excludeFunds.checked = cfg.excludeFunds !== false
+        }
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -17,7 +31,7 @@ Dialog {
         TextField { id: tdxPathInput; Layout.fillWidth: true; text: "F:/new_tdx"; font.pixelSize: 12 }
 
         Label { text: "默认训练天数"; color: "#ccc"; font.pixelSize: 12 }
-        SpinBox { id: trainingDaysSpin; from: 1; to: 1000; value: 60 }
+        SpinBox { id: trainingDaysSpin; from: 1; to: 1000; value: 60; editable: true }
 
         Label { text: "股票筛选"; color: "#ccc"; font.pixelSize: 12 }
         RowLayout {
@@ -27,6 +41,27 @@ Dialog {
         }
 
         Item { Layout.fillHeight: true }
-        Button { text: "关闭"; Layout.alignment: Qt.AlignRight; onClicked: root.close() }
+
+        RowLayout {
+            spacing: 8
+            Layout.alignment: Qt.AlignRight
+            Button {
+                text: "保存"
+                onClicked: {
+                    appController.saveConfigValues(
+                        tdxPathInput.text,
+                        trainingDaysSpin.value,
+                        excludeST.checked,
+                        excludeBJ.checked,
+                        excludeFunds.checked
+                    )
+                    root.close()
+                }
+            }
+            Button {
+                text: "取消"
+                onClicked: root.close()
+            }
+        }
     }
 }

@@ -68,10 +68,24 @@ void AppController::startTraining(int days) {
 }
 
 void AppController::stopTraining() {
+    // Cache stock info before destroying session
+    if (m_session) {
+        m_revealedStockCode = QString::fromStdString(m_session->snapshot().stockCode);
+        m_revealedStockName = QString::fromStdString(m_session->snapshot().stockName);
+        const auto& bars = m_session->getVisibleBars();
+        if (!bars.empty() && bars.back().date != 0) {
+            uint32_t d = bars.back().date;
+            m_revealedBarDate = QString("%1-%2-%3")
+                .arg(d / 10000, 4, 10, QChar('0'))
+                .arg((d / 100) % 100, 2, 10, QChar('0'))
+                .arg(d % 100, 2, 10, QChar('0'));
+        }
+    }
     m_session.reset();
     m_blindMode = false;
     if (m_painter) m_painter->setBlindMode(false);
     emit blindModeChanged();
+    emit revealChanged();
     emit tradesChanged();
     emit trainingActiveChanged();
     updateState();
@@ -179,10 +193,17 @@ void AppController::executeTrade(const QString& dir, int lots) {
     updateState();
 }
 
-void AppController::calcFraction(double fraction) {
+void AppController::calcFraction(double fraction, bool isBuy) {
     if (!m_session) return;
-    m_pendingLots = TradingEngine::calcBuyVolume(m_currentState.cash,
-        m_session->getCurrentBar().close, fraction) / constants::LOT_SIZE;
+    if (isBuy) {
+        int shares = TradingEngine::calcBuyVolume(m_currentState.cash,
+            m_session->getCurrentBar().close, fraction);
+        m_pendingLots = shares / constants::LOT_SIZE;
+    } else {
+        int shares = static_cast<int>(m_currentState.holdings * fraction);
+        shares = (shares / constants::LOT_SIZE) * constants::LOT_SIZE;
+        m_pendingLots = shares / constants::LOT_SIZE;
+    }
     emit stateChanged();
 }
 
@@ -303,22 +324,98 @@ void AppController::liquidateAndStop() {
 }
 
 QVariantMap AppController::getStockStats(const QString& accountId) {
-    QVariantMap map;
+    QVariantMap result;
     auto q = m_db.getTradeRecords(accountId.toStdString());
-    QMap<QString, int> stockTradeCounts;
+
+    // Collect trades in order
+    struct RawTrade { QString stockCode; QString dir; double price; int volume; };
+    std::vector<RawTrade> allTrades;
     while (q.next()) {
-        QString code = q.value("stock_code").toString();
-        stockTradeCounts[code]++;
-        QVariantMap sm;
-        sm["stockCode"] = code;
-        sm["tradeCount"] = stockTradeCounts[code];
-        map[code] = sm;
+        RawTrade t;
+        t.stockCode = q.value("stock_code").toString();
+        t.dir = q.value("direction").toString();
+        t.price = q.value("price").toDouble();
+        t.volume = q.value("volume").toInt();
+        allTrades.push_back(t);
     }
-    return map;
+
+    // Per-stock: count trades, compute P&L from BUY-SELL pairs
+    struct StockAgg {
+        int tradeCount = 0;
+        int winCount = 0;
+        int totalPairs = 0;
+        double totalPnL = 0.0;
+    };
+    QMap<QString, StockAgg> aggs;
+
+    for (auto& t : allTrades)
+        aggs[t.stockCode].tradeCount++;
+
+    // Match consecutive BUY-SELL pairs per stock
+    for (auto it = aggs.begin(); it != aggs.end(); ++it) {
+        StockAgg& agg = it.value();
+        QString code = it.key();
+
+        // Find buy-sell pairs for this stock
+        const RawTrade* lastBuy = nullptr;
+        for (auto& t : allTrades) {
+            if (t.stockCode != code) continue;
+            if (t.dir == "BUY") {
+                lastBuy = &t;
+            } else if (t.dir == "SELL" && lastBuy) {
+                double pnl = (t.price - lastBuy->price)
+                           * std::min(t.volume, lastBuy->volume);
+                agg.totalPnL += pnl;
+                if (pnl > 0) agg.winCount++;
+                agg.totalPairs++;
+                lastBuy = nullptr;
+            }
+        }
+    }
+
+    QVariantList stockList;
+    for (auto it = aggs.begin(); it != aggs.end(); ++it) {
+        const StockAgg& agg = it.value();
+        QVariantMap sm;
+        sm["stockCode"] = it.key();
+        sm["tradeCount"] = agg.tradeCount;
+        sm["totalPnL"] = agg.totalPnL;
+        sm["winRate"] = agg.totalPairs > 0
+            ? static_cast<double>(agg.winCount) / agg.totalPairs : 0.0;
+        stockList.append(sm);
+    }
+
+    // Sort by trade count descending
+    std::sort(stockList.begin(), stockList.end(), [](const QVariant& a, const QVariant& b) {
+        return a.toMap()["tradeCount"].toInt() > b.toMap()["tradeCount"].toInt();
+    });
+
+    result["stocks"] = stockList;
+    return result;
 }
 
 void AppController::saveConfig() {
-    m_config.save("config.json");
+    m_config.save(QCoreApplication::applicationDirPath().toStdString() + "/config.json");
+}
+
+QVariantMap AppController::getConfig() const {
+    QVariantMap map;
+    map["tdxDataPath"] = QString::fromStdString(m_config.tdxDataPath);
+    map["trainingDays"] = m_config.trainingDays;
+    map["excludeST"] = m_config.excludeST;
+    map["excludeBJ"] = m_config.excludeBJ;
+    map["excludeFunds"] = m_config.excludeFunds;
+    return map;
+}
+
+void AppController::saveConfigValues(const QString& tdxPath, int trainingDays,
+                                      bool excludeST, bool excludeBJ, bool excludeFunds) {
+    m_config.tdxDataPath = tdxPath.toStdString();
+    m_config.trainingDays = trainingDays;
+    m_config.excludeST = excludeST;
+    m_config.excludeBJ = excludeBJ;
+    m_config.excludeFunds = excludeFunds;
+    saveConfig();
 }
 
 // --- Property getters ---
@@ -333,6 +430,12 @@ double AppController::floatingPnL() const {
     if (!m_session || m_currentState.holdings <= 0) return 0.0;
     double price = m_session->getCurrentBar().close;
     return (price - m_currentState.costBasis) / m_currentState.costBasis * 100.0;
+}
+
+double AppController::floatingPnLAmount() const {
+    if (!m_session || m_currentState.holdings <= 0) return 0.0;
+    double price = m_session->getCurrentBar().close;
+    return (price - m_currentState.costBasis) * m_currentState.holdings;
 }
 
 double AppController::sessionPnL() const {
@@ -367,6 +470,34 @@ int AppController::totalDays() const {
 QString AppController::revealInfo() const {
     if (m_blindMode || !m_session) return "训练中...";
     return QString::fromStdString(m_session->revealStock());
+}
+
+QString AppController::stockCode() const {
+    if (m_blindMode) return "";
+    if (m_session) return QString::fromStdString(m_session->snapshot().stockCode);
+    return m_revealedStockCode;
+}
+
+QString AppController::stockName() const {
+    if (m_blindMode) return "";
+    if (m_session) return QString::fromStdString(m_session->snapshot().stockName);
+    return m_revealedStockName;
+}
+
+QString AppController::latestBarDate() const {
+    if (m_blindMode) return "";
+    if (m_session) {
+        const auto& bars = m_session->getVisibleBars();
+        if (!bars.empty() && bars.back().date != 0) {
+            uint32_t d = bars.back().date;
+            return QString("%1-%2-%3")
+                .arg(d / 10000, 4, 10, QChar('0'))
+                .arg((d / 100) % 100, 2, 10, QChar('0'))
+                .arg(d % 100, 2, 10, QChar('0'));
+        }
+        return "";
+    }
+    return m_revealedBarDate;
 }
 
 QString AppController::currentPrice() const {

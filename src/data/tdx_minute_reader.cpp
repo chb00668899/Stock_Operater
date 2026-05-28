@@ -8,7 +8,9 @@ TdxMinuteReader::TdxMinuteReader(const std::string& tdxDataPath)
 
 KLineBar TdxMinuteReader::parseMinuteRecord(const uint8_t* data) {
     KLineBar bar;
+    uint32_t rawDate;
     float open, high, low, close, amount, volume;
+    std::memcpy(&rawDate, data, 4);
     std::memcpy(&open,   data + 4, 4);
     std::memcpy(&high,   data + 8, 4);
     std::memcpy(&low,    data + 12, 4);
@@ -16,6 +18,7 @@ KLineBar TdxMinuteReader::parseMinuteRecord(const uint8_t* data) {
     std::memcpy(&amount, data + 20, 4);
     std::memcpy(&volume, data + 24, 4);
 
+    bar.date = rawDate;
     bar.open = static_cast<double>(open);
     bar.high = static_cast<double>(high);
     bar.low = static_cast<double>(low);
@@ -56,6 +59,6 @@ std::vector<KLineBar> TdxMinuteReader::readMin1(const std::string& market,
 std::vector<KLineBar> TdxMinuteReader::readMin5(const std::string& market,
                                                   const std::string& code) const {
     std::string filePath = m_tdxPath + "/vipdoc/" + market
-                         + "/minline/" + market + code + ".lc5";
+                         + "/fzline/" + market + code + ".lc5";
     return readMinuteFile(filePath);
 }

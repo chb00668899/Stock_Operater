@@ -8,7 +8,7 @@ namespace constants {
     constexpr double STAMP_TAX_RATE = 0.001;
     constexpr int LOT_SIZE = 100;
     constexpr int TRADING_MINUTES_PER_DAY = 240;
-    constexpr int MAX_HISTORY_YEARS = 5;
+    constexpr int TRADING_FIVE_MIN_BARS_PER_DAY = 48;  // 240 / 5
     constexpr size_t CACHE_MAX_MEMORY_MB = 256;
 
     constexpr double MAIN_BOARD_LIMIT = 0.10;

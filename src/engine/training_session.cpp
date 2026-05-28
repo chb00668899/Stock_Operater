@@ -1,6 +1,9 @@
 #include "training_session.h"
 #include "data/bar_merger.h"
 #include "utils/constants.h"
+#include <QCoreApplication>
+#include <QFile>
+#include <QTextStream>
 #include <algorithm>
 #include <random>
 
@@ -19,7 +22,7 @@ int TrainingSession::periodToMinutes(KLinePeriod p) {
         case KLinePeriod::MIN60: return 60;
         case KLinePeriod::DAILY: return 240;
         case KLinePeriod::WEEKLY: return 1200;
-        default: return 1;
+        default: return 5;  // smallest unit: 5-minute
     }
 }
 
@@ -35,31 +38,31 @@ void TrainingSession::loadAllLevels(const std::string& market,
             m_cache.put(dailyKey, m_dataDaily);
     }
 
-    CacheKey minKey{market, code, KLinePeriod::MIN1};
+    CacheKey minKey{market, code, KLinePeriod::MIN5};
     auto* minCached = m_cache.get(minKey);
     if (minCached) {
-        m_dataMin1 = *minCached;
+        m_dataMin5 = *minCached;
     } else {
-        m_dataMin1 = m_minuteReader.readMin1(market, code);
-        if (!m_dataMin1.empty())
-            m_cache.put(minKey, m_dataMin1);
+        m_dataMin5 = m_minuteReader.readMin5(market, code);
+        if (!m_dataMin5.empty())
+            m_cache.put(minKey, m_dataMin5);
     }
 
     computeMinuteAlignment();
 }
 
 void TrainingSession::computeMinuteAlignment() {
-    m_dataMin1Daily.clear();
+    m_dataMin5Daily.clear();
     m_minDailyOffset = 0;
-    if (m_dataMin1.empty() || m_dataDaily.empty()) return;
+    if (m_dataMin5.empty() || m_dataDaily.empty()) return;
 
-    // Merge 1-minute data to daily level
-    m_dataMin1Daily = BarMerger::merge(m_dataMin1,
-        constants::TRADING_MINUTES_PER_DAY,
-        constants::TRADING_MINUTES_PER_DAY);
-    if (m_dataMin1Daily.empty()) return;
+    // Merge 5-minute data to daily level (48 5-min bars per trading day)
+    m_dataMin5Daily = BarMerger::merge(m_dataMin5,
+        constants::TRADING_FIVE_MIN_BARS_PER_DAY,
+        constants::TRADING_FIVE_MIN_BARS_PER_DAY);
+    if (m_dataMin5Daily.empty()) return;
 
-    int M = static_cast<int>(m_dataMin1Daily.size());
+    int M = static_cast<int>(m_dataMin5Daily.size());
     int D = static_cast<int>(m_dataDaily.size());
     if (M >= D) { m_minDailyOffset = 0; return; }
 
@@ -72,7 +75,7 @@ void TrainingSession::computeMinuteAlignment() {
     for (int slide = 0; slide <= maxSlide; ++slide) {
         double score = 0;
         for (int i = 0; i < cmpCount; ++i) {
-            double diff = m_dataDaily[slide + i].close - m_dataMin1Daily[i].close;
+            double diff = m_dataDaily[slide + i].close - m_dataMin5Daily[i].close;
             score += diff * diff;
         }
         if (score < bestScore) {
@@ -81,41 +84,58 @@ void TrainingSession::computeMinuteAlignment() {
         }
     }
     m_minDailyOffset = bestSlide;
+
+    // Diagnostic: log alignment info
+    QFile f(QCoreApplication::applicationDirPath() + "/startup.log");
+    if (f.open(QIODevice::Append | QIODevice::Text)) {
+        QTextStream ts(&f);
+        ts << "Alignment: dailyBars=" << D << " min5DailyBars=" << M
+           << " min5RawBars=" << m_dataMin5.size()
+           << " offset=" << m_minDailyOffset
+           << " score=" << bestScore << "\n";
+        ts << "  daily[offset].close=" << m_dataDaily[m_minDailyOffset].close
+           << " min5Daily[0].close=" << m_dataMin5Daily[0].close << "\n";
+        ts << "  daily[offset+" << (M-1) << "].close=" << m_dataDaily[m_minDailyOffset + M - 1].close
+           << " min5Daily[" << (M-1) << "].close=" << m_dataMin5Daily[M - 1].close << "\n";
+    }
 }
 
 bool TrainingSession::initialize(int trainingDays) {
-    auto [market, code] = m_selector.pickRandom(
-        m_config.excludeST, m_config.excludeBJ, m_config.excludeFunds);
+    // Retry if the randomly picked stock has too few bars
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        auto [market, code] = m_selector.pickRandom(
+            m_config.excludeST, m_config.excludeBJ, m_config.excludeFunds);
 
-    loadAllLevels(market, code);
-    if (m_dataDaily.empty()) return false;
+        loadAllLevels(market, code);
+        if (m_dataDaily.empty()) continue;
 
-    // Limit history to 5 years (≈ 1250 trading days)
-    int maxHistory = 250 * constants::MAX_HISTORY_YEARS;
+        int minStart = 1;
+        if (!m_dataMin5.empty())
+            minStart = std::max(minStart, m_minDailyOffset);
+        int maxStart = static_cast<int>(m_dataDaily.size()) - trainingDays - 1;
+        if (minStart > maxStart)
+            minStart = 1;
+        if (maxStart < minStart || maxStart < 1) continue;
 
-    // Determine random start point
-    int minStart = std::max(1, maxHistory > 0
-        ? static_cast<int>(m_dataDaily.size()) - maxHistory : 1);
-    int maxStart = static_cast<int>(m_dataDaily.size()) - trainingDays - 1;
-    if (maxStart < minStart || maxStart < 1) return false;
+        std::random_device rd;
+        std::mt19937 gen(rd());
+        int startIdx = std::uniform_int_distribution<int>(minStart, maxStart)(gen);
 
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    int startIdx = std::uniform_int_distribution<int>(
-        std::max(1, minStart), maxStart)(gen);
+        m_snapshot.stockCode = code;
+        m_snapshot.stockName = m_reader.getStockName(market, code);
+        m_snapshot.market = market;
+        m_snapshot.board = TdxReader::classifyBoard(code);
+        m_snapshot.currentPeriod = KLinePeriod::DAILY;
+        m_snapshot.dailyIndex = startIdx;
+        m_snapshot.intradayIndex = 0;
+        m_snapshot.totalTradingDays = trainingDays;
+        m_snapshot.elapsedTradingDays = 0;
+        m_snapshot.state = TrainingState::ACTIVE;
 
-    m_snapshot.stockCode = code;
-    m_snapshot.market = market;
-    m_snapshot.board = TdxReader::classifyBoard(code);
-    m_snapshot.currentPeriod = KLinePeriod::DAILY;
-    m_snapshot.dailyIndex = startIdx;
-    m_snapshot.intradayIndex = 0;
-    m_snapshot.totalTradingDays = trainingDays;
-    m_snapshot.elapsedTradingDays = 0;
-    m_snapshot.state = TrainingState::ACTIVE;
-
-    rebuildVisibleBars();
-    return true;
+        rebuildVisibleBars();
+        return true;
+    }
+    return false;
 }
 
 void TrainingSession::rebuildVisibleBars() {
@@ -133,13 +153,19 @@ void TrainingSession::rebuildVisibleBars() {
             weekIdx = static_cast<int>(weekly.size()) - 1;
         m_data.assign(weekly.begin(), weekly.begin() + weekIdx + 1);
     } else {
-        // Minute-level: use real 1-minute data, merged to target period
-        int factor = periodToMinutes(m_snapshot.currentPeriod);
-        int barsPerDay = constants::TRADING_MINUTES_PER_DAY / factor;
+        // Minute-level: from native 5-minute data
+        int targetMinutes = periodToMinutes(m_snapshot.currentPeriod);
+        int barsPerDay = constants::TRADING_MINUTES_PER_DAY / targetMinutes;
 
-        // Merge ALL real minute data to target period at once
-        auto merged = BarMerger::merge(m_dataMin1, factor,
-                                        constants::TRADING_MINUTES_PER_DAY);
+        // MIN5 uses native data directly; higher periods merge from it
+        std::vector<KLineBar> mergeBuf;
+        const std::vector<KLineBar>* merged = &m_dataMin5;
+        if (targetMinutes > 5) {
+            int mergeFactor = targetMinutes / 5;
+            mergeBuf = BarMerger::merge(m_dataMin5, mergeFactor,
+                                        constants::TRADING_FIVE_MIN_BARS_PER_DAY);
+            merged = &mergeBuf;
+        }
 
         int alignedDay = m_snapshot.dailyIndex - m_minDailyOffset;
         int visibleIdx;
@@ -154,8 +180,8 @@ void TrainingSession::rebuildVisibleBars() {
                     m_data.push_back(m_dataDaily[d]);
             }
         } else {
-            int mergedBars = static_cast<int>(merged.size());
-            int minBars = static_cast<int>(m_dataMin1Daily.size()) * barsPerDay;
+            int mergedBars = static_cast<int>(merged->size());
+            int minBars = static_cast<int>(m_dataMin5Daily.size()) * barsPerDay;
             visibleIdx = alignedDay * barsPerDay + m_snapshot.intradayIndex;
             if (visibleIdx >= minBars) visibleIdx = minBars - 1;
             if (visibleIdx < 0) visibleIdx = 0;
@@ -168,10 +194,10 @@ void TrainingSession::rebuildVisibleBars() {
                     for (int m = 0; m < barsPerDay; ++m)
                         m_data.push_back(m_dataDaily[d]);
             }
-            // Real minute bars
+            // Real minute bars (from 5-min base)
             if (visibleIdx < mergedBars)
                 m_data.insert(m_data.end(),
-                    merged.begin(), merged.begin() + visibleIdx + 1);
+                    merged->begin(), merged->begin() + visibleIdx + 1);
         }
     }
 

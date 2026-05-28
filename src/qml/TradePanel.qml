@@ -79,24 +79,34 @@ Rectangle {
             }
         }
 
-        // === Start / End training ===
+        // === Start / End training (core buttons) ===
         RowLayout {
-            spacing: 4
+            spacing: 6
             Button {
-                text: "开始训练"  // 开始训练
+                text: "开始训练"
                 Layout.fillWidth: true
-                implicitHeight: 28
-                font.pixelSize: 11
+                Layout.preferredHeight: 48
+                font.pixelSize: 16
+                font.bold: true
                 enabled: !appController.trainingActive
                 onClicked: trainingSetupDialog.open()
+                background: Rectangle {
+                    color: parent.enabled ? "#2a8a3a" : "#3a3a4a"
+                    radius: 6
+                }
             }
             Button {
-                text: "结束训练"  // 结束训练
+                text: "结束训练"
                 Layout.fillWidth: true
-                implicitHeight: 28
-                font.pixelSize: 11
+                Layout.preferredHeight: 48
+                font.pixelSize: 16
+                font.bold: true
                 enabled: appController.trainingActive
                 onClicked: appController.liquidateAndStop()
+                background: Rectangle {
+                    color: parent.enabled ? "#aa3333" : "#3a3a4a"
+                    radius: 6
+                }
             }
         }
 
@@ -132,15 +142,15 @@ Rectangle {
                 RowLayout {
                     spacing: 3
                     Button { text: "1/5"; implicitWidth: 42; implicitHeight: 26; font.pixelSize: 11
-                        onClicked: { appController.calcFraction(0.2); shareInput.text = appController.pendingLots * 100 } }
+                        onClicked: { appController.calcFraction(0.2, tradeDialog.isBuy); shareInput.text = appController.pendingLots * 100 } }
                     Button { text: "1/4"; implicitWidth: 42; implicitHeight: 26; font.pixelSize: 11
-                        onClicked: { appController.calcFraction(0.25); shareInput.text = appController.pendingLots * 100 } }
+                        onClicked: { appController.calcFraction(0.25, tradeDialog.isBuy); shareInput.text = appController.pendingLots * 100 } }
                     Button { text: "1/3"; implicitWidth: 42; implicitHeight: 26; font.pixelSize: 11
-                        onClicked: { appController.calcFraction(0.333); shareInput.text = appController.pendingLots * 100 } }
+                        onClicked: { appController.calcFraction(0.333, tradeDialog.isBuy); shareInput.text = appController.pendingLots * 100 } }
                     Button { text: "1/2"; implicitWidth: 42; implicitHeight: 26; font.pixelSize: 11
-                        onClicked: { appController.calcFraction(0.5); shareInput.text = appController.pendingLots * 100 } }
+                        onClicked: { appController.calcFraction(0.5, tradeDialog.isBuy); shareInput.text = appController.pendingLots * 100 } }
                     Button { text: "全仓"; implicitWidth: 42; implicitHeight: 26; font.pixelSize: 11
-                        onClicked: { appController.calcFraction(1.0); shareInput.text = appController.pendingLots * 100 } }
+                        onClicked: { appController.calcFraction(1.0, tradeDialog.isBuy); shareInput.text = appController.pendingLots * 100 } }
                 }
 
                 RowLayout {
@@ -161,12 +171,12 @@ Rectangle {
 
         // === Holdings ===
         GroupBox {
-            title: "持仓信息"  // 持仓信息
+            title: "持仓信息"
             Layout.fillWidth: true
             label: Label { text: "持仓信息"; color: "#aaa"; font.pixelSize: 12 }
             background: Rectangle { color: "transparent"; border.color: "#333344"; radius: 4 }
             GridLayout {
-                columns: 2; columnSpacing: 4; rowSpacing: 2
+                columns: 2; columnSpacing: 4; rowSpacing: 3
                 Label { text: "持仓:"; color: "#888"; font.pixelSize: 11 }
                 Label { text: appController.holdings + "股"; color: "#eee"; font.pixelSize: 11 }
                 Label { text: "可用:"; color: "#888"; font.pixelSize: 11 }
@@ -175,7 +185,8 @@ Rectangle {
                 Label { text: "¥" + Number(appController.costBasis).toFixed(2); color: "#eee"; font.pixelSize: 11 }
                 Label { text: "浮盈:"; color: "#888"; font.pixelSize: 11 }
                 Label {
-                    text: Number(appController.floatingPnL).toFixed(2) + "%"
+                    text: "¥" + Number(appController.floatingPnLAmount).toFixed(0)
+                        + " (" + Number(appController.floatingPnL).toFixed(2) + "%)"
                     color: appController.floatingPnL >= 0 ? "#ff5555" : "#55ff55"; font.pixelSize: 11
                 }
                 Label { text: "累计盈亏:"; color: "#888"; font.pixelSize: 11 }
@@ -184,6 +195,24 @@ Rectangle {
                         + " (" + Number(appController.sessionPnLPct).toFixed(2) + "%)"
                     color: appController.sessionPnL >= 0 ? "#ff5555" : "#55ff55"; font.pixelSize: 11
                 }
+            }
+        }
+
+        // === Stock info (hidden during training) ===
+        GroupBox {
+            title: "股票信息"
+            Layout.fillWidth: true
+            visible: !appController.blindMode && appController.stockCode !== ""
+            label: Label { text: "股票信息"; color: "#aaa"; font.pixelSize: 12 }
+            background: Rectangle { color: "transparent"; border.color: "#333344"; radius: 4 }
+            GridLayout {
+                columns: 2; columnSpacing: 4; rowSpacing: 3
+                Label { text: "代码:"; color: "#888"; font.pixelSize: 11 }
+                Label { text: appController.stockCode; color: "#ffcc00"; font.pixelSize: 12; font.bold: true }
+                Label { text: "名称:"; color: "#888"; font.pixelSize: 11 }
+                Label { text: appController.stockName; color: "#ffcc00"; font.pixelSize: 12; font.bold: true }
+                Label { text: "K线日期:"; color: "#888"; font.pixelSize: 11 }
+                Label { text: appController.latestBarDate; color: "#eee"; font.pixelSize: 11 }
             }
         }
 

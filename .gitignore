@@ -3,3 +3,4 @@ build/
 .vs/
 out/
 CMakeUserPresets.json
+config.json

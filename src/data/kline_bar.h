@@ -22,6 +22,7 @@ struct KLineBar {
     double close = 0.0;
     double volume = 0.0;
     double amount = 0.0;
+    uint32_t date = 0;  // YYYYMMDD format
 };
 
 struct TradeRecord {

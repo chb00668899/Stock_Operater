@@ -20,6 +20,7 @@ class AppController : public QObject {
     Q_PROPERTY(double availableCash READ availableCash NOTIFY stateChanged)
     Q_PROPERTY(double costBasis READ costBasis NOTIFY stateChanged)
     Q_PROPERTY(double floatingPnL READ floatingPnL NOTIFY stateChanged)
+    Q_PROPERTY(double floatingPnLAmount READ floatingPnLAmount NOTIFY stateChanged)
     Q_PROPERTY(double sessionPnL READ sessionPnL NOTIFY stateChanged)
     Q_PROPERTY(double sessionPnLPct READ sessionPnLPct NOTIFY stateChanged)
     Q_PROPERTY(bool canBuy READ canBuy NOTIFY stateChanged)
@@ -34,6 +35,9 @@ class AppController : public QObject {
     Q_PROPERTY(int elapsedDays READ elapsedDays NOTIFY stateChanged)
     Q_PROPERTY(int totalDays READ totalDays NOTIFY stateChanged)
     Q_PROPERTY(QString revealInfo READ revealInfo NOTIFY revealChanged)
+    Q_PROPERTY(QString stockCode READ stockCode NOTIFY revealChanged)
+    Q_PROPERTY(QString stockName READ stockName NOTIFY revealChanged)
+    Q_PROPERTY(QString latestBarDate READ latestBarDate NOTIFY stateChanged)
     // Account list
     Q_PROPERTY(QVariantList accountList READ accountList NOTIFY accountsChanged)
     // Recent trades list
@@ -49,6 +53,7 @@ public:
     double availableCash() const;
     double costBasis() const;
     double floatingPnL() const;
+    double floatingPnLAmount() const;
     double sessionPnL() const;
     double sessionPnLPct() const;
     bool canBuy() const;
@@ -62,6 +67,9 @@ public:
     int elapsedDays() const;
     int totalDays() const;
     QString revealInfo() const;
+    QString stockCode() const;
+    QString stockName() const;
+    QString latestBarDate() const;
     QVariantList accountList();
     QVariantList recentTrades();
 
@@ -71,7 +79,7 @@ public:
     Q_INVOKABLE void advance();
     Q_INVOKABLE void switchPeriod(const QString& periodName);
     Q_INVOKABLE void executeTrade(const QString& dir, int lots);
-    Q_INVOKABLE void calcFraction(double fraction);
+    Q_INVOKABLE void calcFraction(double fraction, bool isBuy);
     Q_INVOKABLE int pendingShares() const { return m_pendingLots * 100; }
     Q_INVOKABLE void createAccount(const QString& name, const QString& desc);
     Q_INVOKABLE void deleteAccount(const QString& id);
@@ -83,6 +91,9 @@ public:
     Q_INVOKABLE void liquidateAndStop();
     Q_INVOKABLE QVariantMap getStockStats(const QString& accountId);
     Q_INVOKABLE void saveConfig();
+    Q_INVOKABLE QVariantMap getConfig() const;
+    Q_INVOKABLE void saveConfigValues(const QString& tdxPath, int trainingDays,
+                                       bool excludeST, bool excludeBJ, bool excludeFunds);
     Q_INVOKABLE void bindPainter(KLinePainter* painter);
 
     // Access to painter for QML binding
@@ -117,6 +128,9 @@ private:
     int m_pendingLots = 0;
     double m_sessionInitialTotalAssets = 0.0;
     double m_sessionPnL = 0.0;
+    QString m_revealedStockCode;
+    QString m_revealedStockName;
+    QString m_revealedBarDate;
 
     void updateState();
     void refreshPainterData();

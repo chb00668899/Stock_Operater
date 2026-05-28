@@ -1,5 +1,5 @@
 {
-    "tdx_data_path": "F:/new_tdx",
+    "tdx_data_path": "path/to/tdx/installation",
     "training_days": 60,
     "selected_ma_periods": [5, 10, 20, 60, 250],
     "exclude_st": true,

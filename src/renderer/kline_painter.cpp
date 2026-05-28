@@ -66,7 +66,7 @@ int KLinePainter::visibleStart() const {
 int KLinePainter::visibleCount() const {
     int drawArea = static_cast<int>(width()) - 40;  // account for left price axis
     if (drawArea < 100) drawArea = 100;
-    int maxFit = static_cast<int>(drawArea / (m_candleWidth + m_candleSpacing));
+    int maxFit = static_cast<int>(drawArea / (m_candleWidth + m_candleSpacing) + 1e-9);
     if (maxFit < 10) maxFit = 10;
     return std::min(m_visibleCount, maxFit);
 }
@@ -180,6 +180,14 @@ void KLinePainter::paint(QPainter* p) {
     if (m_showVolume) paintVolume(p, QRect(40, mainH, w - 40, volH));
     if (m_showIndicator) paintIndicator(p, QRect(40, mainH + volH, w - 40, indH));
 
+    // Divider lines between panels
+    QPen divPen(QColor(60, 60, 75), 1, Qt::SolidLine);
+    p->setPen(divPen);
+    if (m_showVolume)
+        p->drawLine(40, mainH, w, mainH);
+    if (m_showIndicator)
+        p->drawLine(40, mainH + volH, w, mainH + volH);
+
     if (m_crosshair) paintCrosshair(p, mainRect, QRect(40, mainH, w - 40, volH), QRect(40, mainH + volH, w - 40, indH));
 }
 
@@ -194,7 +202,7 @@ void KLinePainter::paintCandles(QPainter* p, const QRect& rect) {
         int idx = start + i;
         const auto& bar = m_bars[idx];
         double x = rect.left() + i * step + gap;
-        if (x + cw > rect.right()) break;
+        if (x + cw > rect.right() + 0.5) break;
 
         bool up = bar.close >= bar.open;
         QColor color = up ? m_upColor : m_downColor;
@@ -319,7 +327,7 @@ void KLinePainter::paintVolume(QPainter* p, const QRect& rect) {
         int idx = start + i;
         const auto& bar = m_bars[idx];
         double x = rect.left() + i * step + m_candleSpacing;
-        if (x + cw > rect.right()) break;
+        if (x + cw > rect.right() + 0.5) break;
         bool up = bar.close >= bar.open;
         QColor color = up ? m_upColor : m_downColor;
         color.setAlpha(120);
@@ -375,6 +383,8 @@ void KLinePainter::paintVolume(QPainter* p, const QRect& rect) {
 
 void KLinePainter::paintIndicator(QPainter* p, const QRect& rect) {
     if (!m_subIndicator || m_bars.empty()) return;
+    p->save();
+    p->setClipRect(rect);
     p->setRenderHint(QPainter::Antialiasing, false);
     int start = visibleStart();
     int count = std::min(visibleCount(), (int)m_bars.size() - start);
@@ -382,23 +392,43 @@ void KLinePainter::paintIndicator(QPainter* p, const QRect& rect) {
 
     auto output = m_subIndicator->compute(m_bars);
     double yMin = output.yMin, yMax = output.yMax;
-    if (yMin >= yMax) {
+    bool rangeInitialized = yMin < yMax;
+    if (!rangeInitialized) {
         yMin = 1e9;
         yMax = -1e9;
-        for (const auto& line : output.lines) {
-            for (int i = 0; i < count; ++i) {
-                int idx = start + i;
-                if (idx < (int)line.values.size() && !std::isnan(line.values[idx])) {
-                    yMin = std::min(yMin, line.values[idx]);
-                    yMax = std::max(yMax, line.values[idx]);
-                }
+    }
+
+    for (const auto& line : output.lines) {
+        for (int i = 0; i < count; ++i) {
+            int idx = start + i;
+            if (idx < (int)line.values.size() && !std::isnan(line.values[idx])) {
+                yMin = std::min(yMin, line.values[idx]);
+                yMax = std::max(yMax, line.values[idx]);
             }
         }
-        if (yMin >= yMax) { yMin = -1; yMax = 1; }
-        double pad = (yMax - yMin) * 0.1;
-        yMin -= pad;
-        yMax += pad;
     }
+
+    for (int i = 0; i < count; ++i) {
+        int idx = start + i;
+        if (idx < (int)output.histogram.size() && !std::isnan(output.histogram[idx])) {
+            yMin = std::min(yMin, output.histogram[idx]);
+            yMax = std::max(yMax, output.histogram[idx]);
+        }
+    }
+
+    if (yMin >= yMax) { yMin = -1; yMax = 1; }
+
+    // When histogram crosses zero, make the Y range symmetric so the zero
+    // line stays centered, preventing one polarity from dominating the view.
+    if (!output.histogram.empty() && yMin < 0 && yMax > 0) {
+        double m = std::max(std::abs(yMin), std::abs(yMax));
+        yMin = -m;
+        yMax = m;
+    }
+
+    double pad = (yMax - yMin) * 0.1;
+    yMin -= pad;
+    yMax += pad;
 
     auto toY = [&](double v) {
         return rect.bottom() - (v - yMin) / (yMax - yMin) * rect.height();
@@ -451,6 +481,7 @@ void KLinePainter::paintIndicator(QPainter* p, const QRect& rect) {
                 m_subIndicator->name());
     p->setRenderHint(QPainter::Antialiasing, true);
     paintIndicatorValues(p, rect);
+    p->restore();
 }
 
 void KLinePainter::paintIndicatorValues(QPainter* p, const QRect& rect) {
